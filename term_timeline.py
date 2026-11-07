@@ -137,15 +137,26 @@ def timeline(posts, phrase):
     print("  Month    uses / posts that month")
     top = max(per.values())
     first, last = datetime.strptime(min(per), '%Y-%m'), datetime.strptime(max(per), '%Y-%m')
-    y, m = first.year, first.month
+    y, m, empty = first.year, first.month, []
+
+    def flush():
+        if len(empty) >= 3:
+            print(f'  {empty[0]} to {empty[-1]}: no posts in collection ({len(empty)} months)')
+        else:
+            for e in empty:
+                print(f'  {e}       -       no posts in collection')
+        empty.clear()
+
     while (y, m) <= (last.year, last.month):
         key = f'{y}-{m:02d}'
         if key not in total:
-            print(f'  {key}       -       no posts in collection')
+            empty.append(key)
         else:
+            flush()
             k = per.get(key, 0)
             print(f'  {key}  {k:>4} / {total[key]:<4} {k / total[key]:>4.0%}  ' + '█' * round(20 * k / top))
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    flush()
     f = hits[0]
     pat = re.compile(r'\b' + r'\W+'.join(map(re.escape, phrase.lower().split())) + r'\b')
     excerpt = next((l for l in f['text'].splitlines() if pat.search(l.lower().replace('’', "'"))), f['text'][:160])
