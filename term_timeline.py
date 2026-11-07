@@ -134,11 +134,18 @@ def timeline(posts, phrase):
     per = Counter(p['month'] for p in hits)
     total = Counter(months)
     print(f'"{phrase}": {len(hits)} posts, {len(per)} of {len(span)} months, {hits[0]["date"]:%b %d %Y} to {hits[-1]["date"]:%b %d %Y}\n')
-    print('  Month     posts  share of that month\'s posts')
+    print("  Month    uses / posts that month")
     top = max(per.values())
-    for m in span[span.index(min(per)):span.index(max(per)) + 1]:
-        k = per.get(m, 0)
-        print(f'  {m}  {k:>5}  {k / total[m]:>5.0%}  ' + '█' * round(20 * k / top))
+    first, last = datetime.strptime(min(per), '%Y-%m'), datetime.strptime(max(per), '%Y-%m')
+    y, m = first.year, first.month
+    while (y, m) <= (last.year, last.month):
+        key = f'{y}-{m:02d}'
+        if key not in total:
+            print(f'  {key}       -       no posts in collection')
+        else:
+            k = per.get(key, 0)
+            print(f'  {key}  {k:>4} / {total[key]:<4} {k / total[key]:>4.0%}  ' + '█' * round(20 * k / top))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     f = hits[0]
     pat = re.compile(r'\b' + r'\W+'.join(map(re.escape, phrase.lower().split())) + r'\b')
     excerpt = next((l for l in f['text'].splitlines() if pat.search(l.lower().replace('’', "'"))), f['text'][:160])
