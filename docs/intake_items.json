@@ -1,0 +1,18 @@
+{
+  "about": "Reader intake: five-point ordered items (scored 1-5), asked before reading; items marked 'repeat' are asked again after reading so change can be measured. Every point is labeled. Answers never change what the tool shows. Treat single items as ordinal (ordinal logistic regression, medians), not interval; sum items only after checking they form a scale.",
+  "before": [
+    {"id": "seeking", "question": "How did this reach you?", "dimension": "passive exposure (1) to deliberate search (5)", "literature": "Wilson 1997, passive attention to active search",
+     "options": ["It appeared in my feed", "Someone shared or sent it to me", "I followed a link from something I was reading", "I searched for this topic", "I am following up on something I looked into earlier"]},
+    {"id": "goal", "question": "What are you mainly hoping to get from this?", "dimension": "accuracy (1) to confirmation (5)", "literature": "Kunda 1990, accuracy vs directional goals",
+     "options": ["Find out what is true, whatever it turns out to be", "Understand the different views on it", "Check something I heard", "See whether what I think holds up", "Something to back up a point or share"]},
+    {"id": "certainty", "question": "How sure are you already about what is true here?", "dimension": "not sure (1) to completely sure (5)", "literature": "belief certainty; pre/post change", "repeat": true,
+     "options": ["Not at all sure", "Slightly sure", "Moderately sure", "Very sure", "Completely sure"]},
+    {"id": "relevance", "question": "How much does this matter to you personally?", "dimension": "not at all (1) to a great deal (5)", "literature": "Petty & Cacioppo, Elaboration Likelihood Model",
+     "options": ["Not at all", "A little", "Somewhat", "Quite a lot", "A great deal"]},
+    {"id": "feeling", "question": "How do you feel about this topic right now?", "dimension": "calm (1) to upset (5)", "literature": "Brashers 2001; Kuhlthau 1991, affect in information seeking", "repeat": true,
+     "options": ["Very calm", "Calm", "Neither calm nor uneasy", "Uneasy", "Very upset"]},
+    {"id": "openness", "question": "How open are you to changing your view on this?", "dimension": "not open (1) to very open (5)", "literature": "Baron, actively open-minded thinking (single-item proxy)", "repeat": true,
+     "options": ["Not at all open", "Slightly open", "Moderately open", "Very open", "Completely open"]}
+  ],
+  "open_text": {"before": "In a sentence, what do you think is true about this right now? (optional)", "after": "Did anything surprise you? (optional)"}
+}

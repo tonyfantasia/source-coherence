@@ -8,8 +8,21 @@
   "first_glance_conclusion": "in one sentence, what you would have taken as fact from what you saw before reading",
   "would_have_clicked": "yes | no | maybe",
   "date_seen": "YYYY-MM-DD",
+  "intake_before": {
+    "seeking": "1-5: 1 It appeared in my feed | 2 Someone shared or sent it to me | 3 I followed a link from something I was reading | 4 I searched for this topic | 5 I am following up on something I looked into earlier",
+    "goal": "1-5: 1 Find out what is true, whatever it turns out to be | 2 Understand the different views on it | 3 Check something I heard | 4 See whether what I think holds up | 5 Something to back up a point or share",
+    "certainty": "1-5: 1 Not at all sure | 2 Slightly sure | 3 Moderately sure | 4 Very sure | 5 Completely sure",
+    "relevance": "1-5: 1 Not at all | 2 A little | 3 Somewhat | 4 Quite a lot | 5 A great deal",
+    "feeling": "1-5: 1 Very calm | 2 Calm | 3 Neither calm nor uneasy | 4 Uneasy | 5 Very upset",
+    "openness": "1-5: 1 Not at all open | 2 Slightly open | 3 Moderately open | 4 Very open | 5 Completely open",
+    "belief_text": "optional: what you think is true right now"
+  },
   "after_reading": {
     "article_supports_first_glance": "yes | partly | no",
-    "notes": "what the article added, qualified, or did not support"
+    "notes": "what the article added, qualified, or did not support",
+    "certainty": "1-5 (same scale as before)",
+    "feeling": "1-5 (same scale as before)",
+    "openness": "1-5 (same scale as before)",
+    "surprised_by": "optional"
   }
 }
