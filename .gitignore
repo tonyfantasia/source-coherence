@@ -1,0 +1,24 @@
+# environments and IDE state
+.venv/
+venv/
+__pycache__/
+*.pyc
+.idea/workspace.xml
+.idea/shelf/
+
+# generated output
+results/
+
+# never commit research or personal data: the IRB survey files, SPSS data, office documents, media
+Dissertation/
+data/real/
+*.sav
+*.spv
+*.xlsx
+*.xls
+*.docx
+*.doc
+*.pptx
+*.pdf
+*.mp4
+*.zip

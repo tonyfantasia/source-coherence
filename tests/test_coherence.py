@@ -1,0 +1,102 @@
+"""Run with:  python tests/test_coherence.py   (or: python -m pytest tests)"""
+import json, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from coherence.model import Piece, Source, Segment, source_from_dict, DIFF_TYPES, Difference
+from coherence.pipeline import analyze, extract_units, observation
+from coherence.neutrality import violations
+
+SRC = source_from_dict(json.loads((ROOT / 'data/sources/ridgeline_budget_session.json').read_text(encoding='utf-8')))
+
+
+def run(body, headline='Budget session'):
+    return analyze(Piece('T', headline, body), SRC)
+
+
+def test_neutrality_catches_judgment_words_and_passes_neutral_ones():
+    assert violations('This quote is misleading and the condition was omitted.') == ['misleading', 'omitted']
+    assert violations('The source passage includes a condition not present in this quote.') == []
+    assert violations('Out of context, deliberately.') == ['Out of context', 'deliberately']
+
+
+def test_every_observation_template_is_neutral():
+    for t in DIFF_TYPES:
+        if t == 'none':
+            continue
+        o = observation(Difference(t, None, 'unit words', 'source words'), SRC)
+        assert not violations(o), (t, o)
+
+
+def test_attribution_extraction_headline_lede_body():
+    us = extract_units(Piece('T', 'Okafor: “Volunteer numbers have never been higher.”',
+                             '“We are not reducing patrol shifts,” Alvarez said. Later, Brooks said, “We should not wait until something fails.”'))
+    got = [(u.position, u.attributed_to) for u in us]
+    assert got == [('headline', 'Okafor'), ('lede', 'Alvarez'), ('body', 'Brooks')]
+
+
+def test_exact_quote_closely_matches_with_full_attribution():
+    r = run('Chen said, “The budget is balanced without new borrowing.”')[0]
+    assert r['alignment'].status == 'closely_matches' and r['attribution_completeness'] == 4
+
+
+def test_dropped_condition_is_reported_neutrally_with_questions():
+    r = run('Alvarez said, “The county will expand the senior transit program next year.”')[0]
+    assert r['alignment'].status == 'differs'
+    assert [d.type for d in r['alignment'].differences] == ['dropped_condition']
+    assert 'only if the state grant is approved' in r['observations'][0]
+    assert r['questions'] and r['questions'][0]['answers'][-1] == 'Not sure'
+
+
+def test_wrong_speaker_and_no_source():
+    r = run('Brooks said, “We are not reducing patrol shifts.”')[0]
+    assert 'speaker_mismatch' in [d.type for d in r['alignment'].differences]
+    r = run('Chen said, “We are closing two branch libraries this summer.”')[0]
+    assert r['alignment'].status == 'no_source_found' and r['attribution_completeness'] == 0
+
+
+def test_benign_trim_is_not_flagged():
+    r = run('Chen said, “The general fund is projected at 84 million dollars.”')[0]
+    assert r['alignment'].status == 'closely_matches'
+
+
+class StubNLI:
+    """Stand-in for the real model so the wiring can be tested without downloading anything."""
+    name = 'stub'
+
+    def __init__(self, verdict):
+        self.verdict = verdict
+
+    def compare(self, pairs):
+        base = {'entailment': .02, 'neutral': .03, 'contradiction': .02}
+        return [{**base, self.verdict: .95} for _ in pairs]
+
+
+def test_meaning_layer_settles_partly_matches_and_never_touches_settled_ones():
+    body = 'Alvarez said, \u201cProperty taxes will increase by 2 percent for most homeowners, unless the reserve fund covers the gap.\u201d'
+    plain = analyze(Piece('T', 'Budget', body), SRC)[0]
+    assert plain['alignment'].status == 'partly_matches'
+    kept = analyze(Piece('T', 'Budget', body), SRC, meaning=StubNLI('entailment'))[0]
+    assert kept['alignment'].status == 'closely_matches' and kept['meaning']['entailment'] == .95
+    assert [d.type for d in kept['alignment'].differences] == ['reworded']
+    flipped = analyze(Piece('T', 'Budget', body), SRC, meaning=StubNLI('contradiction'))[0]
+    assert flipped['alignment'].status == 'differs' and 'meaning_differs' in [d.type for d in flipped['alignment'].differences]
+    unsure = analyze(Piece('T', 'Budget', body), SRC, meaning=StubNLI('neutral'))[0]
+    assert unsure['alignment'].status == 'partly_matches'
+    for r in (kept, flipped, unsure):
+        assert all(not violations(o) for o in r['observations'])
+    # a quote the rules already settled is left alone, whatever the model says
+    exact = analyze(Piece('T', 'B', 'Chen said, \u201cThe budget is balanced without new borrowing.\u201d'), SRC, meaning=StubNLI('contradiction'))[0]
+    assert exact['alignment'].status == 'closely_matches' and 'meaning' not in exact
+
+
+def test_related_passage_is_never_upgraded_by_the_model():
+    r = analyze(Piece('T', 'B', 'Chen said, \u201cThe county will sell the fairgrounds property next year.\u201d'), SRC, meaning=StubNLI('entailment'))[0]
+    assert r['alignment'].status == 'related_passage' and not r['traced']
+
+
+if __name__ == '__main__':
+    for name, fn in list(globals().items()):
+        if name.startswith('test_'):
+            fn(); print('ok', name)

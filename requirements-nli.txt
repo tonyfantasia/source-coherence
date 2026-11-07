@@ -1,0 +1,8 @@
+# Meaning-comparison layer (optional). The rest of the project needs only the Python standard library.
+# CPU-only PyTorch is smaller; install it first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# then:
+#   pip install -r requirements-nli.txt
+transformers>=4.40
+sentencepiece
+protobuf
