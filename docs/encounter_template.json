@@ -1,0 +1,15 @@
+{
+  "article": "<name>.txt  (same folder: data/real/)",
+  "found_on": "e.g. Facebook feed, X, Google News, Apple News, a group chat, a web search for '...'",
+  "how_it_reached_you": "algorithmic feed | followed account | someone shared it | search | newsletter | direct visit",
+  "first_seen_as": "headline only | social post with link | preview card | push notification | article page",
+  "first_seen_text": "exact words you saw before opening: the post text and/or headline",
+  "shared_by": "who posted or shared it, if anyone (an account type is enough, e.g. 'friend', 'news outlet page', 'unknown account')",
+  "first_glance_conclusion": "in one sentence, what you would have taken as fact from what you saw before reading",
+  "would_have_clicked": "yes | no | maybe",
+  "date_seen": "YYYY-MM-DD",
+  "after_reading": {
+    "article_supports_first_glance": "yes | partly | no",
+    "notes": "what the article added, qualified, or did not support"
+  }
+}

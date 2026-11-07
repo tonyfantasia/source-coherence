@@ -86,8 +86,23 @@ The original extractor broke on newspaper conventions: quotes running across par
 
 **This article is now the development article**, so these numbers are not an honest test. The next labeled article is.
 
+| Article | Found exactly | Spurious | Right speaker | Notes |
+|---|---|---|---|---|
+| Al Jazeera, Nov 6 2026, Russia's land gains / unsold diesel (2 quotes), first honest test | 2 of 2 | 0 | 0 of 2 | Page clutter (56% of pasted lines) caused no false quotes; attribution missed an organization speaker ("Ukraine's military intelligence service (GUR) said") and "Blumenthal had written" |
+
+## Sampling real articles
+
+Articles are gathered the way an ordinary reader meets them (feeds, searches, shared links), not picked to suit the tool. For each one, save in `data/real/`:
+
+- `<name>.txt`: the page as copied, headline on line 1 (clutter included: it is part of the test)
+- `<name>.encounter.json`: where and how it was found and the first-glance conclusion, from `docs/encounter_template.json`, filled in **before** reading the full article
+- `<name>.gold.json`: quote labels, written **before** running the extractor
+
+`python corpus_profile.py` then summarizes what the corpus is made of: page-clutter share, direct quotes by kind, attribution cues, reported speech without quote marks, sentences with figures, hedges, and whether headline hedges survive in the body.
+
 ## Next steps
 
 1. Tune the 85% meaning-comparison thresholds on real, hand-labeled pairs (synthetic cases are all clear-cut).
-2. Hand-label real excerpt–source pairs from public-domain transcripts (US federal hearings and speeches) for a test set the rules have never seen.
-3. Phase 2 of the design: find the source automatically instead of taking it from the user.
+2. **Headline check:** compare each headline (and the social post that carried it) with the article body and its sources, since most readers stop at the headline.
+3. Hand-label real excerpt–source pairs from public-domain transcripts (US federal hearings and speeches) for a test set the rules have never seen.
+4. Phase 2 of the design: find the source automatically instead of taking it from the user.
