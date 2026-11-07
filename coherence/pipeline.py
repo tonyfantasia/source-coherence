@@ -77,7 +77,11 @@ def align(unit: Unit, source: Source, matched=0.85, related=0.6, min_content=0.5
     uc = set(content(ut))
     best = (-1.0, None, None, 0.0)
     for si, seg in enumerate(source.segments):
-        for sent in sentences(seg.text):
+        sents = sentences(seg.text)
+        # one sentence, or two or three in a row: a quote can span the source's sentence breaks, and a spoken
+        # source's punctuation is the transcriber's, not the speaker's
+        windows = [' '.join(sents[i:i + n]) for n in (1, 2, 3) for i in range(len(sents) - n + 1)]
+        for sent in windows:
             st = [t for t in norm_tokens(sent) if t not in ',;']
             sm = SequenceMatcher(None, ut, st, autojunk=False)
             cover = sum(b.size for b in sm.get_matching_blocks()) / max(len(ut), 1)
