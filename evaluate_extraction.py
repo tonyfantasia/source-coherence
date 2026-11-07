@@ -4,8 +4,9 @@ Each real article lives in data/real/ (never committed) as two files:
     <name>.txt         the article as copied from the page: headline on line 1, one paragraph per line
     <name>.gold.json   hand-checked labels for every quote (see the BBC example for the fields)
 
-Usage:  python evaluate_extraction.py              -> every *.gold.json in data/real/
-        python evaluate_extraction.py FILE.gold.json
+Usage:  python evaluate_extraction.py                  -> every *.gold.json in data/real/ (development articles)
+        python evaluate_extraction.py data/real/test       -> every held-out test article
+        python evaluate_extraction.py FILE.gold.json       -> one article
 
 Scores per article:
     found        quotes whose text matches a label exactly (after normalizing quote marks and spacing)
@@ -93,10 +94,18 @@ def evaluate(gold_path):
 
 
 def main(argv):
-    files = [Path(a) for a in argv] or sorted((ROOT / 'data/real').glob('*.gold.json'))
-    if not files:
-        print('No labeled articles in data/real/. Add <name>.txt and <name>.gold.json (see the module docstring).')
-        return 0
+    files = []
+    for a in argv or [str(ROOT / 'data/real')]:
+        p = Path(a)
+        if p.is_dir():
+            found = sorted(p.glob('*.gold.json'))
+            if not found:
+                print(f'No labeled articles (*.gold.json) in {p}.')
+            files += found
+        elif p.exists():
+            files.append(p)
+        else:
+            print(f'No such file: {p}')
     for f in files:
         evaluate(f)
     return 0
