@@ -50,26 +50,8 @@ def resolve_speaker(name, source):
     return hits[0] if len(hits) == 1 else None
 
 
-# ---------- layer 1
-def extract_units(piece: Piece):
-    units = []
-    for field, text in (('headline', piece.headline), ('body', piece.body)):
-        for i, m in enumerate(QUOTE.finditer(text)):
-            q = m.group(1).strip().rstrip(',')
-            before, after = text[:m.start()], text[m.end():]
-            who = None
-            if field == 'headline':
-                hm = re.search(r'([A-Z][\w.\- ]+):\s*$', before)
-                who = hm.group(1) if hm else None
-                pos = 'headline'
-            else:
-                bm = re.search(r'([A-Z][\w\-]+(?: [A-Z][\w\-]+)*) said,?\s*$', before)
-                am = re.match(r'\s*(?:,\s*)?([A-Z][\w\-]+(?: [A-Z][\w\-]+)*|one [a-z]+) said', after)
-                who = bm.group(1) if bm else (am.group(1) if am else None)
-                pos = 'lede' if m.start() == 0 else 'body'
-            units.append(Unit(unit_id=f'{piece.piece_id}-U{len(units)+1}', piece_id=piece.piece_id, text=q,
-                              attributed_to=who, position=pos, char_span=(m.start(), m.end())))
-    return units
+# ---------- layer 1 (see coherence/extract.py)
+from .extract import extract_units  # noqa: E402  (kept here so callers can import it from the pipeline)
 
 
 # ---------- layer 2

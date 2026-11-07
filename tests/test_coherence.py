@@ -61,6 +61,29 @@ def test_benign_trim_is_not_flagged():
     assert r['alignment'].status == 'closely_matches'
 
 
+def test_extraction_handles_real_reporting_conventions():
+    body = '\n'.join([
+        'Save',                                                     # page furniture: skipped
+        'Jane Roe, Valley Report',                                  # byline: skipped
+        'Photo credit A woman standing by a river',                 # picture caption: skipped
+        'Roe described the change as a "slow shift" over years.',   # fragment, credited by name
+        '"I saw it coming," she said.',                             # pronoun -> Roe
+        '"It started small... then it grew."',                      # continuation, with an ellipsis
+        "'The work was worth it'",                                  # quoted subheading
+        '"We kept going.',                                          # multi-paragraph quote ...
+        '"Nobody gave up," said Roe.',                              # ... closed here, credited after
+    ])
+    us = extract_units(Piece('X', 'Headline', body))
+    got = [(u.text, u.attributed_to, u.kind, u.attribution_cue, u.has_ellipsis, u.paragraphs) for u in us]
+    assert got == [
+        ('slow shift', 'Roe', 'fragment', 'name', False, 1),
+        ('I saw it coming', 'Roe', 'full', 'pronoun', False, 1),
+        ('It started small... then it grew.', 'Roe', 'full', 'continuation', True, 1),
+        ('The work was worth it', None, 'subheading', 'implied', False, 1),
+        ('We kept going. Nobody gave up', 'Roe', 'full', 'name', False, 2),
+    ], got
+
+
 class StubNLI:
     """Stand-in for the real model so the wiring can be tested without downloading anything."""
     name = 'stub'

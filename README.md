@@ -73,6 +73,19 @@ The first run downloads the model (a few hundred MB). Compare its synonym and re
 
 Every other row was unchanged (41 of 41 material changes caught, 0 of 33 false flags). Synthetic, single-sentence edits only: real reporting (paraphrase, reported speech, partial quotes) will leave more cases with the reader.
 
+## Real articles: extraction test
+
+`evaluate_extraction.py` scores Layer 1 (finding quotes and crediting speakers) against hand-checked labels for real articles kept in `data/real/` (never committed: `<name>.txt` with the headline on line 1 and one paragraph per line, plus `<name>.gold.json`).
+
+| Article | Extractor | Found exactly | Spurious | Right speaker |
+|---|---|---|---|---|
+| BBC, Jul 22 2026, "Documentary shows man's descent into Covid conspiracies" (18 quotes) | original | 8 of 18 | 9 | 2 of 9 |
+| same | rebuilt (`coherence/extract.py`) | 18 of 18 | 0 | 17 of 18 |
+
+The original extractor broke on newspaper conventions: quotes running across paragraphs, "he said" attribution, quotes with no attribution that continue the previous speaker, fragment quotes inside the reporter's sentence, quoted subheadings, and picture captions pasted in with the text. The rebuilt extractor handles each; the one remaining "miss" is a quoted subheading the article never attributes, which the extractor deliberately leaves uncredited.
+
+**This article is now the development article**, so these numbers are not an honest test. The next labeled article is.
+
 ## Next steps
 
 1. Tune the 85% meaning-comparison thresholds on real, hand-labeled pairs (synthetic cases are all clear-cut).

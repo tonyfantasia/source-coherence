@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Optional
 import json
 
-POSITIONS = ('headline', 'lede', 'pull_quote', 'caption', 'body')
+POSITIONS = ('headline', 'lede', 'pull_quote', 'caption', 'body', 'subheading')
 
 STATUS = ('closely_matches', 'partly_matches', 'differs', 'related_passage', 'no_source_found')
 STATUS_TEXT = {'closely_matches': 'Closely matches source', 'partly_matches': 'Partly matches source',
@@ -67,8 +67,12 @@ class Unit:
     piece_id: str
     text: str                            # the quoted words, without quote marks
     attributed_to: Optional[str]
-    position: str = 'body'               # one of POSITIONS
-    char_span: Optional[tuple] = None    # where it sits in the piece
+    position: str = 'body'               # one of POSITIONS (plus 'subheading')
+    char_span: Optional[tuple] = None    # (paragraph index, end offset) of the closing quote mark in the body
+    kind: str = 'full'                   # full | fragment (a few words inside the reporter's sentence) | subheading
+    has_ellipsis: bool = False           # words marked as removed (... or \u2026) inside the quote
+    paragraphs: int = 1                  # how many paragraphs the quote spans
+    attribution_cue: Optional[str] = None  # name | pronoun | continuation | implied | None
 
 
 @dataclass
