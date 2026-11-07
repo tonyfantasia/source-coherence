@@ -16,13 +16,22 @@ Handles the conventions of real reporting, not just tidy one-line quotes:
 import re
 from .model import Unit, Piece
 
-SPEECH = r'(?:said|says|added|adds|told|tells|explained|recalled|described|wrote|writes|posted|asked|continued|noted|warned|insisted|argued|claimed|stated)'
+SPEECH = (r'(?:said|says|added|adds|told|tells|explained|recalled|described|wrote|writes|posted|asked|asks|continued|noted|'
+          r'warned|insisted|argued|claimed|stated|responded|responds|replied|replies)')
+ADV = r"(?:[a-z]+\s+){0,2}?"                  # up to two words between speaker and verb: 'he also said', 'Rogers has noted'
 NAME = r"((?:[A-Z][\w\-’']+)(?:\s+[A-Z][\w\-’']+)*)"
 DQ_OPEN, DQ_CLOSE, DQ_BOTH = '“', '”', '"'
+DQ_SPAN = re.compile(r'[“"][^”"]*[”"]?')
 ELLIPSIS = re.compile(r'\.\.\.|…')
 END_OK = tuple('.!?"”’)') + ("'",)
 NOT_NAMES = {'However', 'But', 'And', 'Then', 'Now', 'He', 'She', 'They', 'It', 'This', 'That', 'The', 'A', 'An', 'In', 'At',
-             'On', 'As', 'When', 'While', 'Later', 'Earlier', 'Unfortunately', 'Even', 'Although', 'Follow'}
+             'On', 'As', 'When', 'While', 'Later', 'Earlier', 'Unfortunately', 'Even', 'Although', 'Follow', 'If', 'So', 'Yet'}
+ROLES = {'Republican', 'Democrat', 'Democratic', 'Senator', 'Sen', 'Rep', 'Representative', 'President', 'Governor',
+         'Candidate', 'Mayor', 'Congressman', 'Congresswoman'}
+# a quote in single marks, outside any double-quoted span: opening mark at start or after a space, closing mark before
+# space/punctuation; an apostrophe followed by a letter (It's) stays inside
+SQ = re.compile(r"(?:(?<=^)|(?<=[\s(—–]))[‘']((?:[^‘’'\"“”]|[’'](?=[A-Za-z])){2,80}?)[’'](?=[\s,.;:!?)]|$)")
+QUOTE_HEAD = re.compile(r"^[‘']((?:[^‘’'\"“”]|[’'](?=[A-Za-z]))+?)[’']:\s*" + NAME)   # 'It's quite beneath you': El-Sayed ...
 
 
 def _clean_name(raw):
@@ -33,34 +42,81 @@ def _clean_name(raw):
     return ' '.join(words) if words else None
 
 
+def _named(raw):
+    """(cue, who) for a captured name: a person's name, or a role such as 'the Democrat' (kept as written, never mapped
+    to a person)."""
+    name = _clean_name(raw)
+    if not name:
+        return None, None
+    if all(w.rstrip('.') in ROLES for w in name.split()):
+        return 'role', 'the ' + name.lower()
+    return 'name', name
+
+
 def _cue_after(text):
     """Attribution in the text right after a quote. Returns (kind, name)."""
     t = text.lstrip(' ,')
-    m = re.match(r'(he|she|they)\s+' + SPEECH + r'\b', t, re.I)
-    if m:
+    if re.match(r'(he|she|they)\s+' + ADV + SPEECH + r'\b', t, re.I):
         return 'pronoun', None
     m = re.match(r'(one|an?|the)\s+([a-z]+(?:\s+[a-z]+)?)\s+' + SPEECH + r'\b', t)
     if m:
         return 'name', f'{m.group(1)} {m.group(2)}'
     m = re.match(SPEECH + r'\s+' + NAME, t)
-    if m and _clean_name(m.group(1)):
-        return 'name', _clean_name(m.group(1))
-    m = re.match(NAME + r'\s+' + SPEECH + r'\b', t)
-    if m and _clean_name(m.group(1)):
-        return 'name', _clean_name(m.group(1))
+    if m and _named(m.group(1))[0]:
+        return _named(m.group(1))
+    m = re.match(NAME + r'\s+' + ADV + SPEECH + r'\b', t)
+    if m and _named(m.group(1))[0]:
+        return _named(m.group(1))
     return None, None
 
 
 def _cue_before(text):
     """Attribution in the reporter's words before a quote in the same sentence: 'Copeland described it as a ...'."""
     sentence = re.split(r'(?<=[.!?])\s+', text.strip())[-1] if text.strip() else ''
-    m = re.search(NAME + r'\s+' + SPEECH + r'\b[^.!?]*$', sentence)
-    if m and _clean_name(m.group(1)):
-        return 'name', _clean_name(m.group(1))
-    m = re.search(r'\b(he|she|they)\s+' + SPEECH + r'\b[^.!?]*$', sentence, re.I)
-    if m:
+    found = None                                  # last valid 'Name verb' in the sentence ('When asked ...' is not a name)
+    for m in re.finditer(NAME + r'\s+' + ADV + SPEECH + r'\b', sentence):
+        if _named(m.group(1))[0] and not re.search(r'[.!?]', sentence[m.end():]):
+            found = _named(m.group(1))
+    if found:
+        return found
+    if re.search(r'\b(he|she|they)\s+' + ADV + SPEECH + r'\b[^.!?]*$', sentence, re.I):
         return 'pronoun', None
     return None, None
+
+
+def _known_speakers(paras):
+    """People the article credits by name with a speech verb anywhere in its own words. {surname: name as written}."""
+    known = {}
+    for p in paras:
+        t = DQ_SPAN.sub(' ', p)
+        for pat in (NAME + r'\s+' + ADV + SPEECH + r'\b', SPEECH + r'\s+' + NAME):
+            for m in re.finditer(pat, t):
+                cue, who = _named(m.group(1))
+                if cue == 'name' and who.split()[-1] not in known:
+                    known[who.split()[-1]] = who
+    return known
+
+
+def _last_subject(text, known, any_opening_name=False):
+    """The last known speaker who is the subject of a clause in `text` (position, not meaning): first in a sentence,
+    followed by a speech verb, or opening a clause after a comma. Possessives ('Rogers’ attack') do not count."""
+    last = None
+    for sent in re.split(r'(?<=[.!?])\s+', text):
+        hits = []
+        for sur, full in known.items():
+            for m in re.finditer(r'(?<![\w\-])' + re.escape(sur) + r'(?![\w\-’\'])', sent):
+                pre = re.sub(r"(?:[A-Z][\w\-’'.]*\s+)*$", '', sent[:m.start()])
+                post = sent[m.end():]
+                if (not pre.strip() or re.match(r'\s+' + ADV + SPEECH + r'\b', post)
+                        or (pre.rstrip().endswith(',') and re.match(r'\s+[a-z]', post))):
+                    hits.append((m.start(), full))
+        if any_opening_name:                       # within the quote's own paragraph: a sentence's opening name
+            m = re.match(NAME + r'(?=,|\s+[a-z])', sent)
+            if m and _named(m.group(1))[0] == 'name':
+                hits.append((0, _named(m.group(1))[1]))
+        if hits:
+            last = max(hits)[1]
+    return last
 
 
 def _paragraphs(body):
@@ -75,6 +131,10 @@ def _is_subheading(p):
 
 def _is_body(p):
     return p.endswith(END_OK) or any(c in p for c in (DQ_BOTH, DQ_OPEN, DQ_CLOSE))
+
+
+def _is_quote_head(p):
+    return bool(QUOTE_HEAD.match(p))
 
 
 def _scan(paras):
@@ -106,13 +166,16 @@ def _scan(paras):
 def extract_units(piece: Piece):
     units, last_speaker, last_quote_para = [], None, None
 
-    def add(text, who, cue, pos, kind, span, nparas):
+    def add(text, who, cue, pos, kind, span, nparas, context=''):
         text = re.sub(r'\s+', ' ', text).strip().rstrip(',').strip()
         if len(text) < 2:
             return
+        if who is None and kind in ('full', 'fragment') and len(text.rstrip('.!?').split()) <= 2:
+            kind = 'term'                               # a word or two in quote marks with no speaker in the sentence
         units.append(Unit(unit_id=f'{piece.piece_id}-U{len(units) + 1}', piece_id=piece.piece_id, text=text,
                           attributed_to=who, position=pos, char_span=span, kind=kind,
-                          has_ellipsis=bool(ELLIPSIS.search(text)), paragraphs=nparas, attribution_cue=cue))
+                          has_ellipsis=bool(ELLIPSIS.search(text)), paragraphs=nparas, attribution_cue=cue,
+                          context=re.sub(r'\s+', ' ', context).strip()))
 
     # headline: 'Name: "quote"' or a quote anywhere in it
     for m in re.finditer(r'[“"‘]([^”"’]{2,}?)[”"’]', piece.headline or ''):
@@ -126,40 +189,78 @@ def extract_units(piece: Piece):
     for p in all_paras:
         if _is_subheading(p):
             paras.append(p); keep_idx.append('sub')
+        elif _is_quote_head(p):
+            paras.append(p); keep_idx.append('qhead')
         elif _is_body(p):
             paras.append(p); keep_idx.append('body')
+    known = _known_speakers([p for p, k in zip(paras, keep_idx) if k == 'body'])
 
-    # quoted subheadings are found first so they keep their place in reading order
     quotes = _scan([p if k == 'body' else '' for p, k in zip(paras, keep_idx)])
-    items = [('sub', pi) for pi, k in enumerate(keep_idx) if k == 'sub'] + [('q', q) for q in quotes]
-    items.sort(key=lambda it: it[1] if it[0] == 'sub' else it[1][0][0] + it[1][0][1] / 1e6)
+    items = [('sub', pi) for pi, k in enumerate(keep_idx) if k == 'sub']
+    items += [('qhead', pi) for pi, k in enumerate(keep_idx) if k == 'qhead']
+    items += [('q', q) for q in quotes]
+    # single-mark quotes, outside double-quoted spans (headline-style lines: It's ‘beneath you,’ Democrat responds.)
+    for pi, (p, k) in enumerate(zip(paras, keep_idx)):
+        if k != 'body':
+            continue
+        masked = list(p)
+        for q in quotes:
+            for qpi, s0, e0 in q:
+                if qpi == pi:
+                    masked[max(s0 - 1, 0):min(e0 + 1, len(p))] = [' '] * (min(e0 + 1, len(p)) - max(s0 - 1, 0))
+        for m in SQ.finditer(''.join(masked)):
+            items.append(('q', [(pi, m.start(1), m.end(1))]))
+    order = lambda it: (it[1], 0) if it[0] in ('sub', 'qhead') else (it[1][0][0], it[1][0][1])
+    items.sort(key=order)
+
+    def reporter_text(pi, upto=None):
+        return DQ_SPAN.sub(' ', paras[pi][:upto] if upto is not None else paras[pi]) if keep_idx[pi] == 'body' else ''
+
+    def resolve_pronoun(pi, s0):
+        """Position rule: the last named speaker who is the subject of a clause before the quote, in this paragraph
+        or the three before it. With no such subject the speaker is left undetermined (None): a wrong name is worse
+        than none."""
+        for j, upto in [(pi, max(s0 - 1, 0))] + [(j, None) for j in range(pi - 1, max(pi - 4, -1), -1)]:
+            who = _last_subject(reporter_text(j, upto), known, any_opening_name=(j == pi))
+            if who:
+                return who
+        return None
 
     for kind_, item in items:
         if kind_ == 'sub':
-            p = paras[item]
-            add(p.strip("'‘’ "), None, 'implied', 'subheading', 'subheading', None, 1)
+            add(paras[item].strip("'‘’ "), None, 'implied', 'subheading', 'subheading', None, 1)
             last_quote_para = None                     # a section break ends any run of quotes
+            continue
+        if kind_ == 'qhead':
+            m = QUOTE_HEAD.match(paras[item])
+            cue, who = _named(m.group(2))
+            add(m.group(1), who, cue, 'caption', 'caption', None, 1, paras[item][m.end(1):])
+            last_quote_para = None
             continue
         spans = item
         (p0, s0, _), (p1, _, e1) = spans[0], spans[-1]
         text = ' '.join(paras[pi][s:e] for pi, s, e in spans)
         prev_close = max([u.char_span[1] for u in units if u.char_span and u.char_span[0] == p0] or [-1])
         before = paras[p0][prev_close + 1:max(s0 - 1, 0)] if s0 > 0 else ''
-        nm = re.compile('[' + DQ_BOTH + DQ_OPEN + ']').search(paras[p1], e1 + 1)
+        nm = re.compile('[' + DQ_BOTH + DQ_OPEN + '‘]').search(paras[p1], e1 + 1)
         after = paras[p1][e1 + 1: nm.start() if nm else len(paras[p1])]
 
         cue, who = _cue_after(after)
         if not cue:
             cue, who = _cue_before(before)
         if cue == 'pronoun':
-            who = last_speaker
-        if not cue and not before.strip() and last_quote_para is not None and p0 - last_quote_para <= 1:
-            cue, who = 'continuation', last_speaker
-        if who and cue in ('name',):
+            who = resolve_pronoun(p0, s0)
+        prev = units[-1] if units else None
+        if (not cue and last_quote_para is not None and prev is not None
+                and (p0 == last_quote_para or (not before.strip() and p0 - last_quote_para <= 1))):
+            cue, who = 'continuation', prev.attributed_to   # same paragraph, or the next paragraph opening with a quote
+        if who and cue == 'name':
             last_speaker = who
 
-        fragment = bool(before.strip()) and not before.rstrip().endswith((':', '.', '!', '?')) and not text.rstrip().endswith(('.', '!', '?', ','))
+        fragment = (bool(before.strip()) and not before.rstrip().endswith((':', '.', '!', '?'))
+                    and (not text.rstrip().endswith(('.', '!', '?', ',')) or text.lstrip()[:1].islower()))
         pos = 'lede' if p0 == 0 and s0 <= 1 else 'body'
-        add(text, who, cue, pos, 'fragment' if fragment else 'full', (p1, e1), len({pi for pi, _, _ in spans}))
+        add(text, who, cue, pos, 'fragment' if fragment else 'full', (p1, e1), len({pi for pi, _, _ in spans}),
+            before + ' … ' + after)
         last_quote_para = p1
     return units

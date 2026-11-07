@@ -93,6 +93,30 @@ The original extractor broke on newspaper conventions: quotes running across par
 | Article | Found exactly | Spurious | Right speaker | Notes |
 |---|---|---|---|---|
 | Al Jazeera, Nov 6 2026, Russia's land gains / unsold diesel (2 quotes), first honest test | 2 of 2 | 0 | 0 of 2 | Page clutter (56% of pasted lines) caused no false quotes; attribution missed an organization speaker ("Ukraine's military intelligence service (GUR) said") and "Blumenthal had written" |
+| Connecticut Centinal (opinion), Oct 22 2026 (10 quotes), honest test | 10 of 10 | 0 | 2 of 10 | Mostly short fragments and one-word labels; speakers named with non-speech verbs ("Murphy's claim is that", "calling the posts") |
+| MLive, Oct 21 2026 (3 visible quotes; paywall) | 2 of 3 | 0 | 1 of 2 | Missed a headline quote in single marks; a second quote in the same paragraph left without a speaker |
+| CNN, Oct 21 2026 (33 quotes), honest test | 32 of 33 | 1 | 12 of 32 | **6 quotes credited to the wrong person**: "he said" went to the last speaker with a "said" verb, while CNN introduced the other candidate with "accused" or "countered" |
+
+**Attribution rebuilt (Nov 7, 2026)** from these three articles, so they are now development articles too. Rules, all inferring position only (see the inference rule):
+
+- "he said" goes to the last known speaker who is the subject of a clause before the quote (sentence opening, followed by a speech verb, or opening a clause after a comma; possessives do not count). With no such subject the speaker is left undetermined: a wrong name is worse than none.
+- A second quote in the same paragraph with no attribution of its own continues the previous quote's speaker.
+- Quotes in single marks (headline style) and quote-captions ("'It's quite beneath you': El-Sayed response ...") are found. A role ("Democrat responds") is kept as written, never mapped to a person.
+- One or two words in quote marks with no speaker named are a **term**, and are not traced to any source.
+- A fragment is compared only for the words it quotes: source words outside the quote marks are reported neutrally, and a dropped negation or condition is flagged only if the reporter's own words next to the quote do not carry it.
+
+| Article | Found exactly | Spurious | Right speaker | Wrong person credited |
+|---|---|---|---|---|
+| CNN | 33 of 33 | 1 | 28 of 33 | 0 (was 6) |
+| Connecticut Centinal | 10 of 10 | 1 | 4 of 10 | 0 |
+| MLive | 3 of 3 | 0 | 2 of 3 (the third is "the democrat", as written) | 0 |
+| BBC | 18 of 18 | 0 | 17 of 18 | 0 |
+
+Remaining misses are all "speaker not determined", mostly speakers introduced with non-speech verbs ("accused", "admitting", "Trump's argument that"). Spurious: a subheading holding two quoted phrases, a clutter line ("'NO AD' subscription"), a related-link headline.
+
+**First end-to-end test on a real source:** Rogers speaking to reporters after the Oct 21 debate (MLive video; person, place, time and event all known, 4 of 4). The Connecticut column's two Rogers fragments, "the way you pray" and "the way you think", both closely match, with the source's "This is not about" reported as outside the quote marks and carried by the reporter's "not". By hand: the column's two unquoted paraphrases of the same clip are close, and it does not include the question Rogers was answering (whether any Islamophobia had taken place in this race).
+
+**Finding from sampling: primary sources are scarce and hard to reach.** For this one event, a search returns dozens of secondary accounts (one wire story on 11 and 14 station sites, one story under two outlets' names, opinion in both directions, commentary video), while the debate recording (2 million views) has its transcript hidden, and caption download was refused (HTTP 429). Phase 2 will need audio transcription for video sources, not captions.
 
 ## Sampling real articles
 

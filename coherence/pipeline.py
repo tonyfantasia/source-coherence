@@ -116,6 +116,16 @@ def compare(unit: Unit, al: Alignment, source: Source):
         if not u_w and not s_w:
             continue
         at_end, at_start = j2 == len(st), j1 == 0
+        if unit.kind == 'fragment' and not u_w and (i1 == 0 or i1 == len(ut)):
+            # source words before or after a quoted fragment: the reporter chose to quote only part of the sentence.
+            # A negation or condition out there is checked against the reporter's own words around the quote.
+            cats = [c for c in (NEGATION, CONDITION) if set(s_w) & c]
+            b_ctx, _, a_ctx = unit.context.partition(' … ')
+            ctx = set(norm_tokens(b_ctx)[-6:] + norm_tokens(a_ctx)[:6])   # the reporter's words next to the quote
+            carried = [w for c in cats for w in sorted(ctx & c)]
+            if not cats or len(carried) >= len(cats):
+                diffs.append(Difference('outside_fragment', False, ' '.join(carried), _span_words(s_w)))
+                continue
         nums_u, nums_s = [t for t in u_w if t[0].isdigit()], [t for t in s_w if t[0].isdigit()]
         if nums_u and nums_s and nums_u != nums_s:
             diffs.append(Difference('number_change', True, ' '.join(nums_u), ' '.join(nums_s)))
@@ -161,6 +171,8 @@ def observation(d: Difference, source: Source):
         'reworded': f'Wording differs from the source passage ({q(d.unit_words) if d.unit_words else "(no words)"} in place of '
                     f'{q(d.source_words) if d.source_words else "(no words)"}); read as saying the same thing.',
         'meaning_differs': 'Read as saying something different from the source passage.',
+        'outside_fragment': (f'This quote is part of a longer source sentence; {q(d.source_words)} is outside the quote marks'
+                             + (f', and the reporter’s sentence around the quote includes {q(d.unit_words)}.' if d.unit_words else '.')),
         'trimmed': f'Words in the source not included here: {q(d.source_words)}. They do not change the statement.',
         'other_wording': f'Wording differs from the source passage: {q(d.unit_words) if d.unit_words else "(no words)"} '
                          f'in place of {q(d.source_words) if d.source_words else "(no words)"}. Interpretation uncertain.',
@@ -177,7 +189,7 @@ QUESTIONS = {
 
 
 def reader_questions(al: Alignment, limit=2):
-    if al.status in ('closely_matches', 'no_source_found'):
+    if al.status in ('closely_matches', 'no_source_found', 'not_traced'):
         return []
     if al.status == 'related_passage':
         return [{'question': a, 'answers': b} for a, b in (QUESTIONS['related'], QUESTIONS['use'])][:limit]
@@ -198,6 +210,13 @@ def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
     """
     out = []
     for u in extract_units(piece):
+        if u.kind == 'term' and not u.attributed_to:
+            al = Alignment(u.unit_id, source.source_id, None, None, '', 0.0, 'not_traced')
+            out.append({'unit': u, 'alignment': al, 'label': STATUS_TEXT['not_traced'], 'match_strength': 0,
+                        'observations': ['A word or short phrase in quote marks with no speaker named in the sentence; '
+                                         'it is not traced to the source.'],
+                        'questions': [], 'traced': False, 'attribution_completeness': 0})
+            continue
         al = compare(u, align(u, source), source)
         credited = resolve_speaker(u.attributed_to, source) or u.attributed_to
         out.append({

@@ -13,16 +13,18 @@ import json
 
 POSITIONS = ('headline', 'lede', 'pull_quote', 'caption', 'body', 'subheading')
 
-STATUS = ('closely_matches', 'partly_matches', 'differs', 'related_passage', 'no_source_found')
+STATUS = ('closely_matches', 'partly_matches', 'differs', 'related_passage', 'no_source_found', 'not_traced')
 STATUS_TEXT = {'closely_matches': 'Closely matches source', 'partly_matches': 'Partly matches source',
                'differs': 'Differs from source',
-               'related_passage': 'No matching passage; closest related passage shown', 'no_source_found': 'No source found'}
+               'related_passage': 'No matching passage; closest related passage shown', 'no_source_found': 'No source found',
+               'not_traced': 'Not traced: words in quote marks with no speaker named'}
 TRACED = ('closely_matches', 'partly_matches', 'differs')   # related passages are shown but not counted as traced
 
 # Difference types. `material` = changes what the statement asserts (the material-change test).
 DIFF_TYPES = {
     'none':              'identical wording',
     'trimmed':           'words removed that do not change the statement (filler, lead-in)',
+    'outside_fragment':  'source words before or after a quoted fragment, outside the quote marks (the reporter\'s sentence may carry them)',
     'contraction':       'contraction or spelling variant',
     'dropped_condition': 'a condition in the source ("only if", "unless", "provided") is not in the unit',
     'dropped_negation':  'a negation in the source ("not", "never", "no") is not in the unit',
@@ -70,9 +72,11 @@ class Unit:
     position: str = 'body'               # one of POSITIONS (plus 'subheading')
     char_span: Optional[tuple] = None    # (paragraph index, end offset) of the closing quote mark in the body
     kind: str = 'full'                   # full | fragment (a few words inside the reporter's sentence) | subheading
+                                         # | term (one or two words, no speaker named) | caption (video or image title)
     has_ellipsis: bool = False           # words marked as removed (... or \u2026) inside the quote
     paragraphs: int = 1                  # how many paragraphs the quote spans
-    attribution_cue: Optional[str] = None  # name | pronoun | continuation | implied | None
+    attribution_cue: Optional[str] = None  # name | role | pronoun | continuation | implied | None
+    context: str = ''                    # the reporter's words around the quote in its paragraph
 
 
 @dataclass

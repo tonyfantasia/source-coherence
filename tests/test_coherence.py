@@ -119,6 +119,38 @@ def test_related_passage_is_never_upgraded_by_the_model():
     assert r['alignment'].status == 'related_passage' and not r['traced']
 
 
+def test_pronoun_goes_to_the_clause_subject_not_the_last_speech_verb():
+    # fictional: Lane is introduced with 'accused' (not a speech verb); 'he said' must not go to Park
+    body = ('“We need answers tonight,” Park asked. “The record is plain.”\n'
+            'Lane, who rejects the charge, accused his opponent of a “cheap” attack. “I am proud of this county,” he said.\n'
+            'Park said little after that.')
+    u = {x.text: x for x in extract_units(Piece('P', '', body))}
+    assert u['The record is plain.'].attributed_to == 'Park'            # second quote in the same paragraph
+    assert u['The record is plain.'].attribution_cue == 'continuation'
+    assert u['I am proud of this county'].attributed_to == 'Lane'
+    assert u['cheap'].kind == 'term' and u['cheap'].attributed_to is None   # no speaker named: left undetermined
+
+
+def test_single_mark_headline_quote_and_caption_line():
+    body = ('In the debate, Park questions Lane. It’s ‘beneath you,’ Democrat responds.\n'
+            "'It's quite beneath you': Lane response to Park's attack\n"
+            'Lane said he was proud of the county.')
+    u = {x.text: x for x in extract_units(Piece('S', '', body))}
+    assert u['beneath you'].attributed_to == 'the democrat' and u['beneath you'].attribution_cue == 'role'
+    assert u["It's quite beneath you"].kind == 'caption' and u["It's quite beneath you"].attributed_to == 'Lane'
+
+
+def test_fragment_negation_carried_by_reporter_is_not_flagged_and_unattributed_terms_are_not_traced():
+    src = Source('S1', 'transcript', [Segment('Dana Park', 'This is not about the way you pray. It is the way you think.')],
+                 'Hall', '2026-01-01', 'Forum')
+    kept = analyze(Piece('A', '', 'Park said the issue is not “the way you pray” but “the way you think.”'), src)
+    assert [r['alignment'].status for r in kept] == ['closely_matches', 'closely_matches']
+    dropped = analyze(Piece('B', '', 'Park said the issue is “the way you pray.”'), src)[0]
+    assert dropped['alignment'].status == 'differs'                    # the reporter's sentence lacks the negation
+    term = analyze(Piece('C', '', 'Critics called the plan “reckless.”'), src)[0]
+    assert term['alignment'].status == 'not_traced' and not term['traced']
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
