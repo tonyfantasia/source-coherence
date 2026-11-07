@@ -26,6 +26,10 @@ python demo.py                  # what a reader sees for a sample article
 
 A passage is primary when it can be traced to a person, ideally with place, time and event. `Source.attribution_completeness()` reports how many of the four are known (0-4). Anything without a person is secondary or hearsay.
 
+## Inference rule
+
+The tool may infer **position**: who is speaking from the structure of a transcript or article (a question followed by an answer, a quote paragraph continuing the previous speaker, a pronoun pointing back to the last named speaker). Every such inference is labeled as inferred, so the reader can see it. The tool never infers **meaning, interpretation or intent**: what a speaker meant, why they said it, or what a passage implies beyond its words.
+
 ## Reader-benefit rule
 
 Matching is a gradient, not a yes/no. Every result shows its **match strength**: the share of the quote's words found in the passage, in order.
