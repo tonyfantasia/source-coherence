@@ -123,6 +123,18 @@ The original extractor broke on newspaper conventions: quotes running across par
 
 Remaining misses are all "speaker not determined", mostly speakers introduced with non-speech verbs ("accused", "admitting", "Trump's argument that"). Spurious: a subheading holding two quoted phrases, a clutter line ("'NO AD' subscription"), a related-link headline.
 
+**After the full label review (Nov 8, 2026).** All 68 labels were reviewed by Anthony Fantasia, which made these the first independent scores. Fixes made from the review, all position inference: subheadings with several quotes are split and credited from their own section (the quote below with the same words, or the section's only speaker); attribution stated without a speech verb is read ("claims by Trump that", "Murphy's claim is that", "El-Sayed ... accused his opponent of a"); organizations ("Ukraine's military intelligence service (GUR) said") and "had written" are recognized; a quote is never continued to the previous speaker when an unread attribution follows it; generic groups ("Critics called ...") are not treated as names.
+
+| Article (reviewed labels) | Found | Right speaker | Wrong person |
+|---|---|---|---|
+| CNN | 35 of 35 | 34 of 35 | 0 |
+| BBC | 18 of 18 | 18 of 18 | 0 |
+| MLive | 3 of 3 | 3 of 3 | 0 |
+| Al Jazeera | 2 of 2 | 2 of 2 | 0 |
+| Connecticut Centinal | 10 of 10 | 4 of 10 | 0 |
+
+The Connecticut misses are left blank: credits the reviewer drew from a paragraph's subject (two "Islamophobia" labels), a document as speaker (the 2012 letter), and "the family 'has long been MB'" after "His half-sister later posted that". All five articles are now development data; the held-out test set starts with the next article.
+
 **First end-to-end test on a real source:** Rogers speaking to reporters after the Oct 21 debate (MLive video; person, place, time and event all known, 4 of 4). The Connecticut column's two Rogers fragments, "the way you pray" and "the way you think", both closely match, with the source's "This is not about" reported as outside the quote marks and carried by the reporter's "not". By hand: the column's two unquoted paraphrases of the same clip are close, and it does not include the question Rogers was answering (whether any Islamophobia had taken place in this race).
 
 **Finding from sampling: primary sources are scarce and hard to reach.** For this one event, a search returns dozens of secondary accounts (one wire story on 11 and 14 station sites, one story under two outlets' names, opinion in both directions, commentary video), while the debate recording (2 million views) has its transcript hidden, and caption download was refused (HTTP 429). Phase 2 will need audio transcription for video sources, not captions.

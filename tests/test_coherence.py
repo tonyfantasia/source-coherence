@@ -79,7 +79,7 @@ def test_extraction_handles_real_reporting_conventions():
         ('slow shift', 'Roe', 'fragment', 'name', False, 1),
         ('I saw it coming', 'Roe', 'full', 'pronoun', False, 1),
         ('It started small... then it grew.', 'Roe', 'full', 'continuation', True, 1),
-        ('The work was worth it', None, 'subheading', 'implied', False, 1),
+        ('The work was worth it', 'Roe', 'subheading', 'section', False, 1),   # credited from its section (Nov 8)
         ('We kept going. Nobody gave up', 'Roe', 'full', 'name', False, 2),
     ], got
 
@@ -128,7 +128,7 @@ def test_pronoun_goes_to_the_clause_subject_not_the_last_speech_verb():
     assert u['The record is plain.'].attributed_to == 'Park'            # second quote in the same paragraph
     assert u['The record is plain.'].attribution_cue == 'continuation'
     assert u['I am proud of this county'].attributed_to == 'Lane'
-    assert u['cheap'].kind == 'term' and u['cheap'].attributed_to is None   # no speaker named: left undetermined
+    assert u['cheap'].kind == 'fragment' and u['cheap'].attributed_to == 'Lane'   # 'Lane ... accused ... of a' (attribution rule, Nov 8)
 
 
 def test_single_mark_headline_quote_and_caption_line():
@@ -167,6 +167,25 @@ def test_role_links_to_a_name_only_when_the_article_states_it_and_only_one_name_
     assert head.attributed_to == 'Lee Lane'                        # later binding, one name in the article
     none = extract_units(Piece('N', '', '“Not true,” the Democrat replied.\nLane spoke later.'))[0]
     assert none.attributed_to == 'the democrat' and not none.attribution_basis   # no stated link: no inference
+
+
+def test_subheading_split_and_section_credit_organizations_and_nonspeech_attribution():
+    body = ("‘Pattern of talk’ vs. ‘Bingo night’\n"
+            "“There is that whole pattern of talk again,” Park said.\n"
+            "Lane repeatedly said people should be playing “Bingo night” at home.\n"
+            "“The convoy left on Monday,” the county's emergency management office (EMO) said.\n"
+            "“Only the board can approve it,” Kerr had written.\n"
+            "The article repeated false claims by Vale that the plan is a “scam.”\n"
+            "'Filming was a relief'\n"
+            "“It helped me,” Moy said.\n"
+            "“The convoy left early,” a resident said, adding that roads were closed.")
+    u = {x.text: x for x in extract_units(Piece('S', '', body))}
+    assert u['Pattern of talk'].attributed_to == 'Park' and u['Pattern of talk'].attribution_cue == 'section'
+    assert u['Bingo night'].attributed_to == 'Lane'                 # matched to the quote below that uses the same words
+    assert u['Filming was a relief'].attributed_to is None          # two speakers in its section (Moy, a resident): no credit
+    assert u['Only the board can approve it'].attributed_to == 'Kerr'
+    assert u['scam.'].attributed_to == 'Vale' and u['scam.'].kind == 'fragment'
+    assert u['The convoy left on Monday'].attributed_to == "county's emergency management office (EMO)"
 
 
 if __name__ == '__main__':

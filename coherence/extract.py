@@ -17,7 +17,7 @@ import re
 from .model import Unit, Piece
 
 SPEECH = (r'(?:said|says|added|adds|told|tells|explained|recalled|described|wrote|writes|posted|asked|asks|continued|noted|'
-          r'warned|insisted|argued|claimed|stated|responded|responds|replied|replies)')
+          r'warned|insisted|argued|claimed|stated|responded|responds|replied|replies|written)')
 ADV = r"(?:[a-z]+\s+){0,2}?"                  # up to two words between speaker and verb: 'he also said', 'Rogers has noted'
 NAME = r"((?:[A-Z][\w\-’']+)(?:\s+[A-Z][\w\-’']+)*)"
 DQ_OPEN, DQ_CLOSE, DQ_BOTH = '“', '”', '"'
@@ -25,7 +25,10 @@ DQ_SPAN = re.compile(r'[“"][^”"]*[”"]?')
 ELLIPSIS = re.compile(r'\.\.\.|…')
 END_OK = tuple('.!?"”’)') + ("'",)
 NOT_NAMES = {'However', 'But', 'And', 'Then', 'Now', 'He', 'She', 'They', 'It', 'This', 'That', 'The', 'A', 'An', 'In', 'At',
-             'On', 'As', 'When', 'While', 'Later', 'Earlier', 'Unfortunately', 'Even', 'Although', 'Follow', 'If', 'So', 'Yet'}
+             'On', 'As', 'When', 'While', 'Later', 'Earlier', 'Unfortunately', 'Even', 'Although', 'Follow', 'If', 'So', 'Yet',
+             # generic groups are not named speakers
+             'Critics', 'Officials', 'Experts', 'Analysts', 'Observers', 'Residents', 'Supporters', 'Opponents', 'Others',
+             'Some', 'Many', 'Several', 'People', 'Republicans', 'Democrats', 'Activists', 'Advocates', 'Sources', 'Reports'}
 ROLES = {'Republican', 'Democrat', 'Democratic', 'Senator', 'Sen', 'Rep', 'Representative', 'President', 'Governor',
          'Candidate', 'Mayor', 'Congressman', 'Congresswoman'}
 # a quote in single marks, outside any double-quoted span: opening mark at start or after a space, closing mark before
@@ -64,6 +67,12 @@ def _cue_after(text):
     m = re.match(SPEECH + r'\s+' + NAME, t)
     if m and _named(m.group(1))[0]:
         return _named(m.group(1))
+    m = re.match(r"([A-Z][\w\-]+[’']s(?:\s+[a-z]+){1,4}(?:\s+\([A-Z]{2,6}\))?)\s+" + SPEECH + r'\b', t)
+    if m:                                                  # an organization: "Ukraine's military intelligence service (GUR) said"
+        return 'name', m.group(1)
+    m = re.match(r"the\s+([a-z][\w\-]+[’']s(?:\s+[a-z]+){1,4}\s+\([A-Z]{2,6}\))\s+" + SPEECH + r'\b', t)
+    if m:                                                  # "the county's emergency management office (EMO) said"
+        return 'name', m.group(1)
     m = re.match(r'(?:the\s+)?' + NAME + r'\s+' + ADV + SPEECH + r'\b', t)     # 'Rogers said', 'the Republican said'
     if m and _named(m.group(1))[0]:
         return _named(m.group(1))
@@ -81,6 +90,16 @@ def _cue_before(text):
         return found
     if re.search(r'\b(he|she|they)\s+' + ADV + SPEECH + r'\b[^.!?]*$', sentence, re.I):
         return 'pronoun', None
+    # attribution without a speech verb, still stated in the sentence (position, not meaning):
+    #   "false claims by Trump that the Democrat is a ...", "Murphy's claim is that ...", "Trump's argument that ...",
+    #   "El-Sayed, who has repudiated the Brotherhood, accused his opponent of a ...", "El-Sayed has denied ... (calling"
+    for pat in (r'\bclaims?\s+by\s+' + NAME + r'\s+that\b[^.!?]*$',
+                NAME + r"[’']s\s+(?:claim|argument|assertion|charge|accusation)\s+(?:is\s+)?that\b[^.!?]*$",
+                NAME + r'(?:,[^,]{3,80},)?\s+' + ADV + r'(?:accused|accuses|denied|denies|called|calls|calling|labeled|labelled)\b[^.!?]*$'):
+        for m in re.finditer(pat, sentence):
+            cue, who = _named(m.group(1))
+            if cue:
+                return cue, who
     return None, None
 
 
@@ -279,7 +298,9 @@ def extract_units(piece: Piece):
 
     for kind_, item in items:
         if kind_ == 'sub':
-            add(paras[item].strip("'‘’ "), None, 'implied', 'subheading', 'subheading', None, 1)
+            parts = re.findall(r"[‘']((?:[^‘’']|[’'](?=[A-Za-z]))+)[’']", paras[item]) or [paras[item].strip("'‘’ ")]
+            for part in parts:                         # "‘Pattern of deception’ vs. ‘MAGA bingo’" holds two quotes
+                add(part, None, 'implied', 'subheading', 'subheading', None, 1)
             last_quote_para = None                     # a section break ends any run of quotes
             continue
         if kind_ == 'qhead':
@@ -304,7 +325,8 @@ def extract_units(piece: Piece):
         if cue == 'pronoun':
             who = resolve_pronoun(p0, s0)
         prev = units[-1] if units else None
-        if (not cue and last_quote_para is not None and prev is not None
+        unread = bool(re.search(r'\b' + SPEECH + r'\b', after))   # an attribution is there but was not read: never continue
+        if (not cue and not unread and last_quote_para is not None and prev is not None
                 and (p0 == last_quote_para or (not before.strip() and p0 - last_quote_para <= 1))):
             cue, who = 'continuation', prev.attributed_to   # same paragraph, or the next paragraph opening with a quote
         if who and cue == 'name':
@@ -316,4 +338,26 @@ def extract_units(piece: Piece):
         add(text, who, cue, pos, 'fragment' if fragment else 'full', (p1, e1), len({pi for pi, _, _ in spans}),
             before + ' … ' + after, basis)
         last_quote_para = p1
+
+    # subheadings take their credit from their own section (position): the speaker of a quote below that contains the
+    # same words, or else the section's only speaker; otherwise they stay uncredited
+    norm = lambda t: re.sub(r'[^a-z0-9 ]', '', t.lower().replace('’', "'")).strip()
+    for i, u in enumerate(units):
+        if u.kind != 'subheading' or u.attributed_to:
+            continue
+        j = i + 1
+        while j < len(units) and units[j].kind == 'subheading':
+            j += 1
+        k = j
+        while k < len(units) and units[k].kind != 'subheading':
+            k += 1
+        section = [v for v in units[j:k] if v.attributed_to]
+        hit = next((v for v in section if norm(u.text) and norm(u.text) in norm(v.text)), None)
+        speakers = {v.attributed_to.split()[-1] for v in section}
+        if hit:
+            u.attributed_to, u.attribution_cue = hit.attributed_to, 'section'
+            u.attribution_basis = f'same words in a quote credited to {hit.attributed_to} in this section: "{hit.text[:60]}"'
+        elif len(speakers) == 1:
+            u.attributed_to, u.attribution_cue = section[0].attributed_to, 'section'
+            u.attribution_basis = f'the only speaker quoted in this section is {section[0].attributed_to}'
     return units
