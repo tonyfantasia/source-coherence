@@ -155,7 +155,7 @@ The Connecticut misses are left blank: credits the reviewer drew from a paragrap
 
 | Held-out article | Labeled quotes | Extracted | Spurious | Wrong-person credits |
 |---|---|---|---|---|
-| BBC, US midterm results (Nov 4 2026) | 0 | 0 | 0 | 0 |
+| BBC, "How America voted in maps and charts" (Nov 2026) | 0 | 0 | 0 | 0 |
 
 The first held-out article has no quotation marks at all: every claim is in the reporters' own words. Six claims are credited to a source without quotes (CBS News "projected"; a linked but unnamed poll "suggests"), and the seat results are stated without a source. Correctly, the tool extracted nothing. Two gaps it shows, to be fixed against development articles only: the reader output should say plainly that the article contains no direct quotes to check, rather than returning nothing; and claims credited to a source without quote marks (paraphrase attribution) are outside the tool's current scope.
 
