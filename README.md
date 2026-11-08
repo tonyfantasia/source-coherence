@@ -151,6 +151,14 @@ The Connecticut misses are left blank: credits the reviewer drew from a paragrap
 
 **Finding: the source has a reliability level too.** Checking the debate by ear, the reader typed "a risk to our national economy" for what the audio says is "national security", a natural, unintended substitution, caught only on re-listening. People retain the gist of speech far better than its exact words (Sachs, 1967), so the same slip is open to reporters, which is one more reason the tool reports differences and never infers why they exist. Design consequences: every source records how it was transcribed (official transcript, captions, by ear) and how many independent listens agree; by-ear transcripts need a second listen or a second listener before they are used; and when two outlets print identical wording that differs from the recording, the tool notes they may share one transcript rather than counting them as independent.
 
+**Held-out test set** (`data/real/test/`, never used to adjust the code; labels written before the extractor is run).
+
+| Held-out article | Labeled quotes | Extracted | Spurious | Wrong-person credits |
+|---|---|---|---|---|
+| BBC, US midterm results (Nov 4 2026) | 0 | 0 | 0 | 0 |
+
+The first held-out article has no quotation marks at all: every claim is in the reporters' own words. Six claims are credited to a source without quotes (CBS News "projected"; a linked but unnamed poll "suggests"), and the seat results are stated without a source. Correctly, the tool extracted nothing. Two gaps it shows, to be fixed against development articles only: the reader output should say plainly that the article contains no direct quotes to check, rather than returning nothing; and claims credited to a source without quote marks (paraphrase attribution) are outside the tool's current scope.
+
 ## Sampling real articles
 
 Articles are gathered the way an ordinary reader meets them (feeds, searches, shared links), not picked to suit the tool. For each one, save in `data/real/`:
