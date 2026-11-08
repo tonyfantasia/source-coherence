@@ -97,6 +97,8 @@ def cmd_sort(a):
                 print(f"         {r['continuation']}")
             if r.get('forward'):
                 print(f"         {r['forward']}")
+            if r.get('intent'):
+                print(f"         {r['intent']}")
             if r.get('linked'):
                 print(f"         {r['linked']}")
             elif r['nearby_source'] and not r['basis']:

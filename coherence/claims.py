@@ -33,8 +33,12 @@ SIGNALS = {
                              r'biggest|largest|highest|lowest|deadliest|longest|worst|best|most|least|unusually|swung|swings?|shift)\b', re.I),
     'expectation': re.compile(r'\b(?:expected|expects?|likely|unlikely|would|will|could|may|might|forecasts?|predicted|projected|'
                               r'poised|on track)\b', re.I),
-    'cause': re.compile(r'\b(?:because|due to|caused?|causes|reasons?|led to|leading|result of|as a result|designed to|'
-                        r'in order to|in hopes of|to help|blow to|so that|therefore|thanks to)\b', re.I),
+    'cause': re.compile(r'\b(?:because|due to|caused?|causes|reasons?|led to|leading|result of|as a result|'
+                        r'blow to|so that|therefore|thanks to)\b', re.I),
+    # intent (reviewed Nov 8): a stated purpose. The tool never infers intent, so a purpose the article states without a
+    # source is shown to the reader as such.
+    'intent': re.compile(r'\b(?:designed to|aimed (?:at|to)|intended to|meant to|in order to|in hopes? of|in a bid to|'
+                         r'seeking to|sought to|with the (?:aim|goal|intention) of|so as to|to help)\b', re.I),
     'hedge': re.compile(r'\b(?:suggests?|suggested|appears?|appeared|seems?|seemed|looks? to be|estimated|estimates?|reportedly|'
                         r'allegedly|alleged|apparently|possibly|probably|nearly|roughly|approximately|provisional|unconfirmed)\b', re.I),
 }
@@ -214,7 +218,7 @@ def sort_article(body):
         for s in sentences(para):
             n += 1
             row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
-                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': '',
+                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': '', 'intent': '',
                    'links': [{'words': w, 'url': u} for w, u in para_links if w.strip() and w in s and u.startswith('http')]}
             near = before if before and pi - before['paragraph'] <= 1 else None
             kept = before
@@ -244,6 +248,9 @@ def sort_article(body):
                     row['group'] = 'none'
                     if re.search(r'\bestimated?\b', plain, re.I):
                         row['basis'] = '"estimated": who made the estimate is not named'
+                    if 'intent' in row['signals']:
+                        w = SIGNALS['intent'].search(plain).group(0)
+                        row['intent'] = f'states a purpose ("{w}"), with no source for it'
                     if reach:
                         row['nearby_source'] = reach['credited_to']
                     m = CONTINUES.match(plain.strip())

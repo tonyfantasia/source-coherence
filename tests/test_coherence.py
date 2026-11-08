@@ -337,6 +337,18 @@ def test_links_are_kept_per_sentence_and_shown_but_never_credited():
     assert r['Roads stay']['links'] == [] and r['Roads stay']['linked'] == ''             # same paragraph, no link of its own
 
 
+def test_intent_claims_without_a_source_are_shown_as_such():
+    from coherence.claims import sort_article
+    r = {x['text'][:12]: x for x in sort_article(
+        'The strikes were designed to cut fuel exports.\nThe board said the cuts were meant to save money.\nThe bridge opened in May.')}
+    a = r['The strikes ']
+    assert a['group'] == 'none' and 'intent' in a['signals']
+    assert a['intent'] == 'states a purpose ("designed to"), with no source for it'
+    b = r['The board sa']
+    assert b['group'] == 'unidentified' and b['intent'] == ''                # the purpose is credited (here to "The board")
+    assert r['The bridge o']['intent'] == '' and not violations(a['intent'])
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
