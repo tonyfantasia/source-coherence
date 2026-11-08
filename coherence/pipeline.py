@@ -207,6 +207,19 @@ def reader_questions(al: Alignment, limit=2):
     return [{'question': a, 'answers': b} for a, b in qs[:limit]]
 
 
+def credit_observation(u):
+    """How the article credits the words, so readers can weigh it: quoted, attributed by the author, or inferred."""
+    if not u.attributed_to:
+        return ''
+    if u.credit_level == 'attributed':
+        return (f'The article credits these words to {u.attributed_to} in its own wording, without a speech verb; '
+                f'it does not present them as a direct quotation.')
+    if u.credit_level == 'inferred':
+        return (f'The article names no speaker for these words in their sentence; the credit to {u.attributed_to} is '
+                f'inferred ({u.attribution_basis}).')
+    return ''
+
+
 def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
     """Run all four layers on one piece against one source. Returns a list of per-unit results.
 
@@ -219,10 +232,12 @@ def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
             out.append({'unit': u, 'alignment': al, 'label': STATUS_TEXT['not_traced'], 'match_strength': 0,
                         'observations': ['A word or short phrase in quote marks with no speaker named in the sentence; '
                                          'it is not traced to the source.'],
-                        'questions': [], 'traced': False, 'attribution_completeness': 0})
+                        'questions': [], 'credit': {'level': '', 'basis': '', 'note': ''},
+                        'traced': False, 'attribution_completeness': 0})
             continue
         al = compare(u, align(u, source), source)
         credited = resolve_speaker(u.attributed_to, source) or u.attributed_to
+        credit_note = credit_observation(u)
         out.append({
             'unit': u, 'alignment': al, 'label': STATUS_TEXT[al.status],
             'match_strength': round(al.match_score * 100),
@@ -232,6 +247,7 @@ def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
                               f'({round(al.match_score * 100)}% of the quote\u2019s words) is shown for comparison.']
                              if al.status == 'related_passage' else [observation(d, source) for d in al.differences]),
             'questions': reader_questions(al),
+            'credit': {'level': u.credit_level, 'basis': u.attribution_basis, 'note': credit_note},
             'traced': al.status in TRACED,
             'attribution_completeness': source.attribution_completeness(credited) if al.status in TRACED else 0,
         })

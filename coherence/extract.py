@@ -99,7 +99,7 @@ def _cue_before(text):
         for m in re.finditer(pat, sentence):
             cue, who = _named(m.group(1))
             if cue:
-                return cue, who
+                return ('attributed' if cue == 'name' else cue), who
     return None, None
 
 
@@ -143,6 +143,14 @@ def _resolve_role(role_phrase, pi, bindings):
         return None
     names = {b[2].split()[-1] for b in hits}
     return hits[0] if len(names) == 1 else None
+
+
+LEVEL = {'name': 'quoted', 'pronoun': 'quoted', 'continuation': 'quoted', 'role': 'quoted',
+         'attributed': 'attributed', 'section': 'inferred', 'context': 'inferred'}
+LABEL_PASSIVE = re.compile(r"\b(?:is|are|was|were|be|been|being|gets?|got|getting)\s+(?:[a-z]+ly\s+)?"
+                           r"(?:labeled|labelled|called|branded|described\s+as|dubbed|deemed|termed)\s*$")
+LABEL_GERUND = re.compile(r"^\s*(?:By\s+)?(?:labeling|labelling|calling|branding|dubbing|terming|describing\b.{0,40}\bas)\b")
+CAP = re.compile(r"\b([A-Z][a-z][\w\-]*)(?:[’']s)?\b")
 
 
 def _known_speakers(paras):
@@ -236,7 +244,8 @@ def extract_units(piece: Piece):
         units.append(Unit(unit_id=f'{piece.piece_id}-U{len(units) + 1}', piece_id=piece.piece_id, text=text,
                           attributed_to=who, position=pos, char_span=span, kind=kind,
                           has_ellipsis=bool(ELLIPSIS.search(text)), paragraphs=nparas, attribution_cue=cue,
-                          context=re.sub(r'\s+', ' ', context).strip(), attribution_basis=basis))
+                          context=re.sub(r'\s+', ' ', context).strip(), attribution_basis=basis,
+                          credit_level=LEVEL.get(cue, '') if who else ''))
 
     # headline: 'Name: "quote"' or a quote anywhere in it
     for m in re.finditer(r'[“"‘]([^”"’]{2,}?)[”"’]', piece.headline or ''):
@@ -286,6 +295,28 @@ def extract_units(piece: Piece):
     def reporter_text(pi, upto=None):
         return DQ_SPAN.sub(' ', paras[pi][:upto] if upto is not None else paras[pi]) if keep_idx[pi] == 'body' else ''
 
+    def infer_from_context(pi, s0):
+        """Topic continuity, narrowly (approved Nov 8): quoted words whose own sentence has no agent and only labels
+        ('is suddenly labeled', 'By labeling any scrutiny') take the one person named in the preceding sentence of the
+        same paragraph, if that person is already credited elsewhere in the article. Shown as inferred, with that sentence."""
+        sents = [x for x in re.split(r'(?<=[.!?])\s+', reporter_text(pi, max(s0 - 1, 0)).strip()) if x]
+        if len(sents) < 2:
+            return None
+        cur, prev = sents[-1], sents[-2]
+        if not (LABEL_PASSIVE.search(cur) or LABEL_GERUND.match(cur)):
+            return None
+        credited = {u.attributed_to.split()[-1]: u.attributed_to for u in units if u.attributed_to}
+        credited.update(known)
+        if any(t in credited for t in CAP.findall(cur)):
+            return None                                # the quote's own sentence names someone: not this rule
+        caps = [(m.start(), m.group(1)) for m in CAP.finditer(prev)]
+        people = {credited[t] if t in credited else t for pos, t in caps
+                  if t not in NOT_NAMES and t not in ROLES and (t in credited or pos > 0)}   # sentence-initial words count only if credited
+        if len(people) != 1 or not any(t in credited for _, t in caps):
+            return None                                # exactly one person named, and already credited in the article
+        name = people.pop()
+        return name, f'inferred from the preceding sentence: "{prev.strip()}"'
+
     def resolve_pronoun(pi, s0):
         """Position rule: the last named speaker who is the subject of a clause before the quote, in this paragraph
         or the three before it. With no such subject the speaker is left undetermined (None): a wrong name is worse
@@ -329,6 +360,11 @@ def extract_units(piece: Piece):
         if (not cue and not unread and last_quote_para is not None and prev is not None
                 and (p0 == last_quote_para or (not before.strip() and p0 - last_quote_para <= 1))):
             cue, who = 'continuation', prev.attributed_to   # same paragraph, or the next paragraph opening with a quote
+        if not cue and not who:
+            inferred = infer_from_context(p0, s0)
+            if inferred:
+                who, basis = inferred
+                cue = 'context'
         if who and cue == 'name':
             last_speaker = who
 
@@ -355,9 +391,9 @@ def extract_units(piece: Piece):
         hit = next((v for v in section if norm(u.text) and norm(u.text) in norm(v.text)), None)
         speakers = {v.attributed_to.split()[-1] for v in section}
         if hit:
-            u.attributed_to, u.attribution_cue = hit.attributed_to, 'section'
+            u.attributed_to, u.attribution_cue, u.credit_level = hit.attributed_to, 'section', 'inferred'
             u.attribution_basis = f'same words in a quote credited to {hit.attributed_to} in this section: "{hit.text[:60]}"'
         elif len(speakers) == 1:
-            u.attributed_to, u.attribution_cue = section[0].attributed_to, 'section'
+            u.attributed_to, u.attribution_cue, u.credit_level = section[0].attributed_to, 'section', 'inferred'
             u.attribution_basis = f'the only speaker quoted in this section is {section[0].attributed_to}'
     return units

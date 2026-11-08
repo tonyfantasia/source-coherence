@@ -78,6 +78,7 @@ class Unit:
     attribution_cue: Optional[str] = None  # name | role | pronoun | continuation | implied | None
     context: str = ''                    # the reporter's words around the quote in its paragraph
     attribution_basis: str = ''          # for inferred credits: the text that links a role to a name
+    credit_level: str = ''               # quoted | attributed (author credits the words, no speech verb) | inferred | '' (none)
 
 
 @dataclass

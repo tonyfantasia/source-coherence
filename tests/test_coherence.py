@@ -188,6 +188,26 @@ def test_subheading_split_and_section_credit_organizations_and_nonspeech_attribu
     assert u['The convoy left on Monday'].attributed_to == "county's emergency management office (EMO)"
 
 
+def test_credit_levels_and_narrow_context_inference():
+    body = ("“We will fix the roads,” Dana Park said.\n"
+            "Park's claim is that the plan is “fully funded.”\n"
+            "Park's framing ignores the costs. Any question about the budget is suddenly labeled “obstruction.”\n"
+            "Critics doubt the numbers. The plan is called “reckless.”\n"
+            "Park and Lane disagree about it. The dispute is labeled “politics.”\n"
+            "Park spoke again later. Residents said the roads were “a mess.”")
+    u = {x.text.rstrip('.'): x for x in extract_units(Piece('C', '', body))}
+    assert u['We will fix the roads'].credit_level == 'quoted'
+    assert u['fully funded'].attributed_to.endswith('Park') and u['fully funded'].credit_level == 'attributed'
+    assert u['obstruction'].attributed_to == 'Dana Park' and u['obstruction'].credit_level == 'inferred'
+    assert 'preceding sentence' in u['obstruction'].attribution_basis
+    assert u['reckless'].attributed_to is None                  # preceding sentence names only a generic group
+    assert u['politics'].attributed_to is None                  # two people named before it: no inference
+    assert u['a mess'].attributed_to is None                    # its own sentence has a subject, and no labeling verb
+    r = analyze(Piece('C', '', body), Source('S', 'transcript', [Segment('Dana Park', 'We will fix the roads.')], 'Hall', '2026-01-01', 'Forum'))
+    notes = {x['unit'].text.rstrip('.'): x['credit']['note'] for x in r}
+    assert 'inferred' in notes['obstruction'] and not violations(notes['obstruction'])
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

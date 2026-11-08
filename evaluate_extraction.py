@@ -46,20 +46,25 @@ def evaluate(gold_path):
     headline, body = load_article(Path(gold_path).parent / gold['article'])
     units = extract_units(Piece(Path(gold['article']).stem, headline, body))
     labels = gold['quotes']
-    used, rows = set(), []
+    used, rows, last = set(), [], -1
     for g in labels:
         gn = norm(g['text'])
-        best, best_i = 0.0, None
-        for i, u in enumerate(units):
-            if i in used:
-                continue
-            r = 1.0 if norm(u.text) == gn else SequenceMatcher(None, norm(u.text).split(), gn.split()).ratio()
-            if r > best:
-                best, best_i = r, i
-        status = 'found' if best == 1.0 else 'partial' if best >= .6 else 'missed'
+        exact = [i for i, u in enumerate(units) if i not in used and norm(u.text) == gn]
+        if exact:                                   # identical text more than once: take the next one in reading order
+            best, best_i = 1.0, next((i for i in exact if i > last), exact[0])
+        else:
+            best, best_i = 0.0, None
+            for i, u in enumerate(units):
+                if i in used:
+                    continue
+                r = SequenceMatcher(None, norm(u.text).split(), gn.split()).ratio()
+                if r > best:
+                    best, best_i = r, i
+        status = 'found' if best >= 1.0 else 'partial' if best >= .6 else 'missed'
         u = units[best_i] if status != 'missed' else None
         if u is not None:
             used.add(best_i)
+            last = max(last, best_i)
         rows.append({'id': g['id'], 'status': status, 'gold': g, 'unit': u})
     spurious = [u for i, u in enumerate(units) if i not in used]
 
@@ -85,7 +90,8 @@ def evaluate(gold_path):
         u, g = r['unit'], r['gold']
         who = u.attributed_to if u else '-'
         mark = '' if r['status'] == 'missed' else ('' if surname(who) == surname(g['speaker']) else '  <- speaker')
-        print(f"    {r['id']} {r['status']:<8} {g['kind']:<10} credited to {str(who):<12}{mark}  \"{g['text'][:50]}\"")
+        lvl = getattr(u, 'credit_level', '') if u else ''
+        print(f"    {r['id']} {r['status']:<8} {g['kind']:<10} credited to {str(who):<12}{(' [' + lvl + ']') if lvl and lvl != 'quoted' else ''}{mark}  \"{g['text'][:50]}\"")
     if spurious:
         print('\n  Spurious:')
         for u in spurious:

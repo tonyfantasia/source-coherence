@@ -35,6 +35,14 @@ Adopted Nov 8, 2026. Quote marks inside a reporter's own sentence are either **m
 
 The extractor's fallback (one or two quoted words with no speaker found are a term) matches the rule; where it misses a speaker introduced by a non-speech verb, that is an attribution gap, not a different rule.
 
+## Credit levels
+
+Adopted Nov 8, 2026, so the reader can decide how much weight a credit carries. Every credited quote shows one of three levels:
+
+- **quoted**: the article presents the words as the person's own ("Murphy said '...'", a pronoun or continuation resolved by position, a role linked by the article).
+- **attributed**: the article credits the words in its own wording, without a speech verb ("Murphy's claim is that ...", "false claims by Trump that ...", "accused his opponent of a ..."). The reader is told it is not presented as a direct quotation.
+- **inferred**: the article names no speaker for the words in their sentence, and the credit comes from position: a subheading from its own section, or (narrowly) a quote whose own sentence has no agent and only labels ("is suddenly labeled", "By labeling any scrutiny") taking the one person named in the preceding sentence of the same paragraph, if that person is already credited in the article. The sentence the inference rests on is shown. If the preceding sentence names more than one person, or only a generic group, there is no credit.
+
 ## Inference rule
 
 The tool may infer **position**: who is speaking from the structure of a transcript or article (a question followed by an answer, a quote paragraph continuing the previous speaker, a pronoun pointing back to the last named speaker). Every such inference is labeled as inferred, so the reader can see it. **Roles** count as position (approved Nov 8, 2026): "the Republican" or "Democrat responds" is linked to a name only when the article itself puts the role and the name together ("Republican Mike Rogers"), using the nearest such link before the quote and only if no other name is linked to that role in between (a role mentioned before any link is resolved only if the article links it to exactly one name). The linking words are shown with the credit. Outside knowledge is never used: if the article never states the link, the role stays as written. The tool never infers **meaning, interpretation or intent**: what a speaker meant, why they said it, or what a passage implies beyond its words.
@@ -131,7 +139,7 @@ Remaining misses are all "speaker not determined", mostly speakers introduced wi
 | BBC | 18 of 18 | 18 of 18 | 0 |
 | MLive | 3 of 3 | 3 of 3 | 0 |
 | Al Jazeera | 2 of 2 | 2 of 2 | 0 |
-| Connecticut Centinal | 10 of 10 | 4 of 10 | 0 |
+| Connecticut Centinal | 10 of 10 | 6 of 10 (with credit levels) | 0 |
 
 The Connecticut misses are left blank: credits the reviewer drew from a paragraph's subject (two "Islamophobia" labels), a document as speaker (the 2012 letter), and "the family 'has long been MB'" after "His half-sister later posted that". All five articles are now development data; the held-out test set starts with the next article.
 
