@@ -349,6 +349,28 @@ def test_intent_claims_without_a_source_are_shown_as_such():
     assert r['The bridge o']['intent'] == '' and not violations(a['intent'])
 
 
+def test_second_outlet_fixes_groups_present_tense_and_glued_titles():
+    from coherence.claims import sort_article
+    from coherence.extract import extract_units
+    body = ('Turnout rose 5%, according to Dana Park, a pollster.\n'
+            '"Every party has to earn votes," he said.\n'
+            'While half of Democrats said they would vote, a third of Independents said the same.\n'
+            '"We should not over read it," he added.\n'
+            'Democrats argue the slate drove enthusiasm. Several states away, a rival took a different approach.\n'
+            'Much of that was reflected in exit polling. Early analysis from CIRCLE indicates that 15% switched.\n'
+            'Some gains may have come from voters who stayed home. How the results broke down by age')
+    r = {x['text'][:14]: x for x in sort_article(body)}
+    assert r['While half of ']['group'] == 'unidentified'                      # "Independents" is a group, not a person
+    assert r['Democrats argu']['group'] == 'unidentified'
+    assert r['Several states']['group'] != 'unidentified'                      # "states" here is a noun
+    assert r['Much of that w']['credited_to'] == 'exit polling'
+    assert r['Early analysis']['group'] == 'identified'
+    assert r['Some gains may']['group'] == 'none'                               # found despite the title glued after it
+    assert r['How the result']['group'] == 'clutter'
+    u = {x.text[:10]: x for x in extract_units(Piece('N', '', body))}
+    assert u['We should '].attributed_to != 'Independents'                     # never a wrong person
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

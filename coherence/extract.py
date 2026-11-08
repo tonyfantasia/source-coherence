@@ -28,7 +28,9 @@ NOT_NAMES = {'However', 'But', 'And', 'Then', 'Now', 'He', 'She', 'They', 'It', 
              'On', 'As', 'When', 'While', 'Later', 'Earlier', 'Unfortunately', 'Even', 'Although', 'Follow', 'If', 'So', 'Yet',
              # generic groups are not named speakers
              'Critics', 'Officials', 'Experts', 'Analysts', 'Observers', 'Residents', 'Supporters', 'Opponents', 'Others',
-             'Some', 'Many', 'Several', 'People', 'Republicans', 'Democrats', 'Activists', 'Advocates', 'Sources', 'Reports'}
+             'Some', 'Many', 'Several', 'People', 'Republicans', 'Democrats', 'Activists', 'Advocates', 'Sources', 'Reports',
+             'Independents', 'Liberals', 'Conservatives', 'Progressives', 'Moderates', 'Americans', 'Voters', 'Respondents',
+             'More', 'Most', 'Half', 'Fewer', 'Less', 'Nearly', 'Almost', 'About', 'Just', 'Only', 'All', 'Few'}
 ROLES = {'Republican', 'Democrat', 'Democratic', 'Senator', 'Sen', 'Rep', 'Representative', 'President', 'Governor',
          'Candidate', 'Mayor', 'Congressman', 'Congresswoman'}
 # a quote in single marks, outside any double-quoted span: opening mark at start or after a space, closing mark before
@@ -158,7 +160,7 @@ def _known_speakers(paras):
     known = {}
     for p in paras:
         t = DQ_SPAN.sub(' ', p)
-        for pat in (NAME + r'\s+' + ADV + SPEECH + r'\b', SPEECH + r'\s+' + NAME):
+        for pat in (NAME + r'\s+' + ADV + SPEECH + r'\b', SPEECH + r'\s+' + NAME, r'\baccording to\s+' + NAME):
             for m in re.finditer(pat, t):
                 cue, who = _named(m.group(1))
                 if cue == 'name' and who.split()[-1] not in known:

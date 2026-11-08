@@ -30,11 +30,12 @@ SIGNALS = {
     'figure': None,                                   # handled in _has_figure
     'comparison': re.compile(r'\b(?:more|less|fewer|higher|lower|larger|smaller|bigger|greater|increased?|increases|decreased?|'
                              r'rose|risen|fell(?!\s+(?:ill|asleep|into|in love))|fallen|grew(?!\s+up)|record|records|than|compared|comparison|since|turnaround|beyond|'
-                             r'biggest|largest|highest|lowest|deadliest|longest|worst|best|most|least|unusually|swung|swings?|shift)\b', re.I),
+                             r'biggest|largest|highest|lowest|deadliest|longest|greatest|worst|best|most|least|unusually|swung|swings?|shift(?:ed|s)?|'
+                             r'narrow(?:ed|ing)?|widen(?:ed|ing)?|gains?|flipped)\b', re.I),
     'expectation': re.compile(r'\b(?:expected|expects?|likely|unlikely|would|will|could|may|might|forecasts?|predicted|projected|'
                               r'poised|on track)\b', re.I),
     'cause': re.compile(r'\b(?:because|due to|caused?|causes|reasons?|led to|leading|result of|as a result|'
-                        r'blow to|so that|therefore|thanks to)\b', re.I),
+                        r'blow to|so that|therefore|thanks to|motivat\w*|factors?|drove|driven by|fuel(?:ed|led)?)\b', re.I),
     # intent (reviewed Nov 8): a stated purpose. The tool never infers intent, so a purpose the article states without a
     # source is shown to the reader as such.
     'intent': re.compile(r'\b(?:designed to|aimed (?:at|to)|intended to|meant to|in order to|in hopes? of|in a bid to|'
@@ -44,7 +45,8 @@ SIGNALS = {
 }
 REPORT = (r'(?:said|says|added|adds|told|tells|explained|wrote|writes|written|posted|noted|warned|insisted|argued|claimed|claims|'
           r'stated|responded|replied|projected|projects|reported|reports|found|finds|showed|shows?|suggests?|suggested|put|puts|'
-          r'cited|cites?|dismissed|assessed|announced|confirmed|denied|denies|believes?|predicted|forecast|estimated|estimates)')
+          r'cited|cites?|dismissed|assessed|announced|confirmed|denied|denies|believes?|predicted|forecast|estimated|estimates|'
+          r'argues?|notes|indicates?|warns|insists|states|acknowledged|acknowledges|concluded|concludes|feel(?:s)? (?=as though|that|like))')
 AUX = r'(?:(?:has|have|had|also|since|now|repeatedly|previously|later|earlier|again|already)\s+){0,3}'
 UNNAMED = re.compile(r'\b(?:reportedly|allegedly|purportedly|according to (?:reports|sources|media reports)|sources say|'
                      r'is said to|are said to|it is understood|alleged)\b', re.I)
@@ -152,6 +154,12 @@ def find_source(s):
     m = re.search(r'\b(?:leading|led|prompting|prompted)\s+((?:[A-Z]?\w+\s+){1,3}?)to\s+(?:believe|think|conclude|fear)\b', s)
     if m:
         return m.group(1).strip(), 'believe', 'belief'
+    m = re.search(r'\bwith\s+((?:\w+\s+){0,3}?\w+)\s+(arguing|saying|claiming|noting|warning|insisting)\b', s)
+    if m:
+        return m.group(1).strip(), m.group(2), 'gerund'
+    m = re.search(r'\b(?:reflected|shown|seen|captured|borne out)\s+in\s+((?:the\s+)?(?:[\w\-’\']+\s+){0,3}?(?:polls?|polling|surveys?|data|figures|study|research|analysis|results))\b', s)
+    if m:
+        return m.group(1).strip(), 'reflected in', 'reflected'
     m = re.search(r'\b(?:after|by|while|before)\s+(?:reporting|saying|claiming|writing|posting|announcing|warning)\s+that\b', s)
     if m:
         return _initial_np(s), re.search(r'(?:reporting|saying|claiming|writing|posting|announcing|warning)', m.group(0)).group(0), 'subject'
@@ -159,7 +167,9 @@ def find_source(s):
         verb = m.group(1)
         if verb in ('estimated', 'estimates') and not re.match(r'\s+(?:that|the|at)\b', s[m.end():]):
             continue                                   # 'estimated recruitment capacity': an adjective, not a verb
-        if verb in ('found', 'put', 'puts', 'shows', 'show', 'showed', 'finds') and not re.match(r'\s+(?:that|the|\d|it|at)|\s*[.,]', s[m.end():]):
+        if verb.startswith('feel'):
+            verb = 'feel'
+        if verb in ('found', 'put', 'puts', 'shows', 'show', 'showed', 'finds', 'states', 'notes') and not re.match(r'\s+(?:that|the|\d|it|at)|\s*[.,]', s[m.end():]):
             continue
         np = _subject_before(s[:m.start()])
         if np:
@@ -213,7 +223,7 @@ def sort_article(body):
         para_links = LINK.findall(raw_paras[k]) if k < len(raw_paras) else []
         if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
             continue
-        if not _is_body(para):
+        if not _is_body(para) and not (len(para.split()) > 12 and re.search(r'[.!?]["”’]?\s+[A-Z]', para)):
             continue
         for s in sentences(para):
             n += 1
@@ -224,7 +234,7 @@ def sort_article(body):
             kept = before
             before = None                                 # only the sentence directly before can serve a pronoun
             words_in_quotes = sum(len(q.split()) for q in re.findall(r'[“"]([^”"]*)[”"]?', s))
-            if CLUTTER.search(s) or RUN_TOGETHER.search(s):
+            if CLUTTER.search(s) or RUN_TOGETHER.search(s) or (not re.search(r'[.!?"”’)]$', s) and len(s.split()) < 10):
                 row['group'] = 'clutter'
             elif s.rstrip('"”’\'').endswith('?'):
                 row['group'] = 'question'
