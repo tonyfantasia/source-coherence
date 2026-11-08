@@ -267,6 +267,22 @@ def test_claim_ledger_logs_unchecked_claims_and_records_sightings(tmp=None):
     assert 'true' not in json.dumps(e).lower() and 'false' not in json.dumps(e).lower()
 
 
+def test_pronoun_takes_a_source_named_as_subject_and_chains_end_at_a_name():
+    from coherence.claims import sort_article
+    def by(body):
+        return {x['text'][:14]: x for x in sort_article(body)}
+    r = by('A survey of residents suggests most back the plan.\nThe survey also asked about parking.\n'
+           'It suggests most want more spaces.\nWhen asked about fees, the survey suggests half oppose them.')
+    assert r['It suggests mo']['credited_to'] == 'A survey of residents' and r['It suggests mo']['credit_level'] == 'inferred'
+    assert r['When asked abo']['credited_to'] == 'A survey of residents'
+    r = by('A survey of residents suggests most back the plan.\nThe storm closed roads for two days.\nIt suggests repairs will take weeks.')
+    assert r['It suggests re']['group'] == 'unidentified' and r['It suggests re']['credited_to'] == 'It'   # sentence before is not a source
+    assert 'names no source' in r['It suggests re']['basis']
+    r = by('It suggests prices will rise.\nThe data suggests wages will fall.')
+    assert r['The data sugge']['credited_to'] == 'The data'                    # never inherits a bare "It"
+    assert not any(violations(x['basis']) for x in r.values())
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

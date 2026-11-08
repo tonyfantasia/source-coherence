@@ -161,19 +161,34 @@ def find_source(s):
     return None, None, None
 
 
-def _classify(np, prev):
-    """Group for a credited phrase. prev: the previous credited claim (dict) in reach, for position inference."""
+SOURCE_SUBJECT = re.compile(r'^(?:the|this|that|its|their)\s+(?:[\w\-’\']+\s+){0,3}?(?:poll|survey|study|report|data|figures|'
+                            r'analysis|research|estimates?|assessments?|census|count)\b', re.I)
+
+
+def _classify(np, prev, before=None):
+    """Group for a credited phrase, with position inference.
+    prev:   the most recent source in reach (a credited sentence, or a sentence whose subject is a source such as 'The poll')
+    before: the source of the sentence directly before, if it has one; a pronoun ('It') may take only this one."""
     low = np.lower().strip()
     if low in PERSONAL:
         return 'pending', np, 'inferred', ''
     first = low.split()[0] if low.split() else ''
-    if low in PRONOUN or (first == 'the' and GENERIC_HEADS.search(low) and not _proper(np)):
+    if low in PRONOUN:
+        if before:
+            return before['group'], before['credited_to'], 'inferred', f'"{np}" refers back to {before["credited_to"]} in the sentence before'
+        return 'unidentified', np, 'attributed', f'"{np}": the sentence before names no source for it to refer to'
+    if first == 'the' and GENERIC_HEADS.search(low) and not _proper(np):
         if prev:
-            return prev['group'], prev['credited_to'], 'inferred', f'"{np}" refers back to the source in the sentence before'
+            return prev['group'], prev['credited_to'], 'inferred', f'"{np}" refers back to {prev["credited_to"]}, named earlier'
         return 'unidentified', np, 'attributed', f'"{np}" is not named in the article'
     if _proper(np):
         return 'identified', np, 'attributed', ''
     return 'unidentified', np, 'attributed', f'"{np}" is not named or identifiable from the article'
+
+
+def _bare(who):
+    """A credit that is only a pronoun or a role word is never passed on: a chain must end at a named source."""
+    return who.lower().strip() in PRONOUN | PERSONAL
 
 
 def _strip_quotes(s):
@@ -183,7 +198,7 @@ def _strip_quotes(s):
 def sort_article(body):
     """Sort every sentence of an article body. Returns a list of dicts in reading order."""
     body = LINK.sub(r'\1', body)
-    out, prev, n = [], None, 0
+    out, prev, before, n = [], None, None, 0
     for pi, para in enumerate(_paragraphs(body)):
         if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
             continue
@@ -193,6 +208,8 @@ def sort_article(body):
             n += 1
             row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
                    'credit_level': '', 'basis': '', 'nearby_source': ''}
+            near = before if before and pi - before['paragraph'] <= 1 else None
+            before = None                                 # only the sentence directly before can serve a pronoun
             words_in_quotes = sum(len(q.split()) for q in re.findall(r'[“"]([^”"]*)[”"]?', s))
             if CLUTTER.search(s) or RUN_TOGETHER.search(s):
                 row['group'] = 'clutter'
@@ -208,7 +225,7 @@ def sort_article(body):
                 np, verb, how = find_source(plain)
                 reach = prev if prev and pi - prev['paragraph'] <= 1 else None
                 if np:
-                    g, who, level, basis = _classify(np, reach)
+                    g, who, level, basis = _classify(np, reach, near)
                     row.update(group=g, credited_to=who, verb=verb, credit_level=level, basis=basis)
                 elif UNNAMED.search(plain):
                     w = UNNAMED.search(plain).group(0)
@@ -222,8 +239,13 @@ def sort_article(body):
                         row['nearby_source'] = reach['credited_to']
                 else:
                     row['group'] = 'narration'
-                if row['group'] in ('identified', 'unidentified') and row['credited_to']:
-                    prev = row
+                if row['group'] in ('identified', 'unidentified') and row['credited_to'] and not _bare(row['credited_to']):
+                    prev = before = row
+                elif SOURCE_SUBJECT.match(LEADERS.sub('', plain).strip()):
+                    # 'The poll also asked ...': no reporting verb, but its subject is a source a following 'It' can refer to
+                    subj = SOURCE_SUBJECT.match(LEADERS.sub('', plain).strip()).group(0)
+                    src = reach if reach else {'group': 'unidentified', 'credited_to': subj}
+                    prev = before = {'group': src['group'], 'credited_to': src['credited_to'], 'paragraph': pi}
             row['names'] = _subject_names(s)
             out.append(row)
     speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
