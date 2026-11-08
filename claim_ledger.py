@@ -1,0 +1,216 @@
+"""Claim ledger: claims whose source a reader cannot check, kept for later, with every later sighting.
+
+    python claim_ledger.py sort data/real/test/bbc_2026-11-04_midterms_results.txt   # sort an article's sentences
+    python claim_ledger.py add  data/real/test/bbc_2026-11-04_midterms_results.txt   # add its unidentified and unsourced claims
+    python claim_ledger.py list                       # every claim in the ledger, open ones first
+    python claim_ledger.py show L0003                 # one claim: sightings, wordings, source, notes
+    python claim_ledger.py source L0003 --source "CBS News exit poll, published Nov 4" --wording matches
+    python claim_ledger.py note L0003 "My first reading: I accepted this without a source."
+
+The ledger is a JSON file, data/real/ledger/claims.json by default (never committed; --ledger to use another).
+Outlet, date and link come from the article's .gold.json when there is one, or from --outlet --date --url.
+
+What a ledger entry records, and nothing more: the exact words, where and when each was seen, what would identify the
+source, whether a source has since been found and whether its wording matched, and the reader's own dated notes.
+An entry is never marked true or false. "No source named" describes the article, not the claim.
+"""
+import argparse, json, re, sys
+from datetime import date
+from difflib import SequenceMatcher
+from pathlib import Path
+from evaluate_extraction import load_article
+from coherence.claims import sort_article, identify_by
+
+ROOT = Path(__file__).parent
+DEFAULT = ROOT / 'data/real/ledger/claims.json'
+LOGGED = ('unidentified', 'none')
+WORDING = ('matches', 'differs', 'not compared')
+SAME_CLAIM = 0.6          # word-sequence similarity at which a new sentence counts as a sighting of a logged claim
+SAME_WORDING = 0.95       # at or above this, two sightings share wording (possibly one origin, e.g. a syndicated story)
+
+
+def words(s):
+    return re.sub(r'[^\w%.]+', ' ', s.lower().replace('’', "'")).split()
+
+
+def figures(s):
+    return re.findall(r'\d[\d,.]*%?', s)
+
+
+def load_ledger(path):
+    p = Path(path)
+    return json.loads(p.read_text(encoding='utf-8')) if p.exists() else {'claims': []}
+
+
+def save_ledger(led, path):
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(led, indent=1, ensure_ascii=False), encoding='utf-8')
+
+
+def article_meta(txt, a):
+    gold = Path(str(txt)[:-4] + '.gold.json')
+    g = json.loads(gold.read_text(encoding='utf-8')) if gold.exists() else {}
+    return {'article': Path(txt).name, 'outlet': a.outlet or g.get('outlet', ''), 'headline': g.get('headline', ''),
+            'date': a.date or g.get('published', ''), 'url': a.url or g.get('url', ''), 'added': date.today().isoformat()}
+
+
+def origins(entry):
+    """Distinct wordings among the sightings: identical wording from several outlets may be one origin."""
+    groups = []
+    for s in entry['sightings']:
+        for g in groups:
+            if SequenceMatcher(None, words(g[0]['text']), words(s['text'])).ratio() >= SAME_WORDING:
+                g.append(s)
+                break
+        else:
+            groups.append([s])
+    return groups
+
+
+def cmd_sort(a):
+    _, body = load_article(a.article)
+    rows = sort_article(body)
+    order = ['identified', 'unidentified', 'none', 'narration', 'quoted', 'question', 'note', 'clutter']
+    counts = {k: sum(r['group'] == k for r in rows) for k in order}
+    print(f"{Path(a.article).name}: {len(rows)} sentences")
+    print('  ' + ', '.join(f'{k} {v}' for k, v in counts.items() if v))
+    titles = {'identified': 'Source named and identifiable', 'unidentified': 'Source mentioned but not identifiable from the article',
+              'none': 'No source named in the sentence'}
+    for k in ('identified', 'unidentified', 'none'):
+        rs = [r for r in rows if r['group'] == k]
+        if not rs:
+            continue
+        print(f'\n  {titles[k]} ({len(rs)})')
+        for r in rs:
+            src = f"  [{r['credited_to']}{', inferred' if r['credit_level'] == 'inferred' else ''}]" if r['credited_to'] else ''
+            print(f"    {r['sid']} {r['text']}{src}")
+            if r['basis']:
+                print(f"         {r['basis']}")
+            elif r['nearby_source']:
+                print(f"         the sentence before credits {r['nearby_source']}")
+    return 0
+
+
+def cmd_add(a):
+    led = load_ledger(a.ledger)
+    meta = article_meta(a.article, a)
+    _, body = load_article(a.article)
+    new = seen = 0
+    for r in sort_article(body):
+        if r['group'] not in LOGGED:
+            continue
+        sighting = dict(meta, text=r['text'], group=r['group'], credited_to=r['credited_to'], signals=r['signals'])
+        best, hit = 0, None
+        for e in led['claims']:
+            x = max(SequenceMatcher(None, words(s['text']), words(r['text'])).ratio() for s in e['sightings'])
+            if x > best:
+                best, hit = x, e
+        if hit and best >= SAME_CLAIM:
+            if any(s['article'] == meta['article'] and s['text'] == r['text'] for s in hit['sightings']):
+                continue                              # this article was added before
+            fa, fb = set(figures(hit['text'])), set(figures(r['text']))
+            if fa != fb and fa and fb:
+                sighting['figures_differ'] = f"{', '.join(sorted(fa))} first seen; {', '.join(sorted(fb))} here"
+            hit['sightings'].append(sighting)
+            seen += 1
+            print(f"  sighting  {hit['id']}  {r['text'][:90]}")
+        else:
+            e = {'id': f"L{len(led['claims']) + 1:04d}", 'text': r['text'], 'group': r['group'], 'credited_to': r['credited_to'],
+                 'signals': r['signals'], 'identify_by': identify_by(r), 'first_seen': meta, 'sightings': [sighting],
+                 'status': 'open', 'source_found': None, 'reader_notes': []}
+            led['claims'].append(e)
+            new += 1
+            print(f"  new       {e['id']}  {r['text'][:90]}")
+    save_ledger(led, a.ledger)
+    print(f"\n{meta['article']}: {new} new claims, {seen} sightings of claims already in the ledger. Ledger: {a.ledger}")
+    return 0
+
+
+def cmd_list(a):
+    led = load_ledger(a.ledger)
+    if not led['claims']:
+        print(f'The ledger is empty ({a.ledger}).')
+        return 0
+    rows = sorted(led['claims'], key=lambda e: (e['status'] != 'open', e['id']))
+    print(f"{len(rows)} claims ({sum(e['status'] == 'open' for e in rows)} with no source found yet)\n")
+    print('  id     first seen   outlets  wordings  status        claim')
+    for e in rows:
+        outs = len({s['outlet'] for s in e['sightings']})
+        print(f"  {e['id']}  {e['first_seen']['added']}  {outs:>7}  {len(origins(e)):>8}  {e['status']:<12}  {e['text'][:70]}")
+    return 0
+
+
+def cmd_show(a):
+    led = load_ledger(a.ledger)
+    e = next((x for x in led['claims'] if x['id'] == a.id), None)
+    if not e:
+        print(f'No claim {a.id} in the ledger.')
+        return 0
+    print(f"{e['id']}: {e['text']}")
+    who = e['credited_to'] or 'no source named in the sentence'
+    print(f"  credited to: {who}\n  would be identified by: {e['identify_by']}\n  status: {e['status']}")
+    print(f"  seen {len(e['sightings'])} times, {len({s['outlet'] for s in e['sightings']})} outlets, {len(origins(e))} distinct wordings")
+    for s in e['sightings']:
+        extra = f"  (figures differ: {s['figures_differ']})" if s.get('figures_differ') else ''
+        print(f"    {s['added']}  {s['outlet'] or s['article']}: {s['text'][:100]}{extra}")
+    for g in origins(e):
+        if len(g) > 1:
+            print(f"  identical wording in {', '.join(s['outlet'] or s['article'] for s in g)}: they may share one origin")
+    if e['source_found']:
+        f = e['source_found']
+        print(f"  source found {f['date']}: {f['source']}; wording {f['wording']}" + (f"; {f['note']}" if f.get('note') else ''))
+    for n in e['reader_notes']:
+        print(f"  note {n['date']}: {n['note']}")
+    return 0
+
+
+def cmd_source(a):
+    led = load_ledger(a.ledger)
+    e = next((x for x in led['claims'] if x['id'] == a.id), None)
+    if not e:
+        print(f'No claim {a.id} in the ledger.')
+        return 0
+    e['source_found'] = {'date': date.today().isoformat(), 'source': a.source, 'wording': a.wording, 'note': a.note or ''}
+    e['status'] = 'source found'
+    save_ledger(led, a.ledger)
+    print(f"{e['id']}: source recorded ({a.source}; wording {a.wording}).")
+    return 0
+
+
+def cmd_note(a):
+    led = load_ledger(a.ledger)
+    e = next((x for x in led['claims'] if x['id'] == a.id), None)
+    if not e:
+        print(f'No claim {a.id} in the ledger.')
+        return 0
+    e['reader_notes'].append({'date': date.today().isoformat(), 'note': a.text})
+    save_ledger(led, a.ledger)
+    print(f"{e['id']}: note added.")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--ledger', default=str(DEFAULT))
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    for name in ('sort', 'add'):
+        p = sub.add_parser(name)
+        p.add_argument('article')
+        p.add_argument('--outlet', default='')
+        p.add_argument('--date', default='')
+        p.add_argument('--url', default='')
+    sub.add_parser('list')
+    p = sub.add_parser('show'); p.add_argument('id')
+    p = sub.add_parser('source'); p.add_argument('id'); p.add_argument('--source', required=True)
+    p.add_argument('--wording', choices=WORDING, required=True); p.add_argument('--note', default='')
+    p = sub.add_parser('note'); p.add_argument('id'); p.add_argument('text')
+    a = ap.parse_args(argv)
+    if a.cmd in ('sort', 'add') and not Path(a.article).exists():
+        print(f'No article at {a.article}.')
+        return 0
+    return {'sort': cmd_sort, 'add': cmd_add, 'list': cmd_list, 'show': cmd_show, 'source': cmd_source, 'note': cmd_note}[a.cmd](a)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

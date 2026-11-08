@@ -159,6 +159,34 @@ The Connecticut misses are left blank: credits the reviewer drew from a paragrap
 
 The first held-out article has no quotation marks at all: every claim is in the reporters' own words. Six claims are credited to a source without quotes (CBS News "projected"; a linked but unnamed poll "suggests"), and the seat results are stated without a source. Correctly, the tool extracted nothing. Two gaps it shows, to be fixed against development articles only: the reader output should say plainly that the article contains no direct quotes to check, rather than returning nothing; and claims credited to a source without quote marks (paraphrase attribution) are outside the tool's current scope.
 
+## Claim sorting and the claim ledger
+
+Quotes are only part of what a reader meets: much reporting is claims in the reporter's own words, some credited to a source and some not. `coherence/claims.py` sorts every sentence by one question, **can the reader check where this came from?**
+
+| Group | Meaning | Examples |
+|---|---|---|
+| identified | the sentence credits a findable source: a named person or an identifiable body | "according to the Institute for the Study of War", "CBS News projected", "Novak said" |
+| unidentified | something is credited, but not findably | "a huge poll of voters suggests", "the data suggests", "officials said", "reportedly" |
+| none | a claim with no source in the sentence: the reporter's own voice | "the estimated 50%", "at least 50 people were killed" |
+
+Not claims: narration (no signal and no source), quoted (the quote layer checks it), question, note (what the outlet could not verify), clutter (newsletter, follow and comment prompts, run-together menu text).
+
+**What makes a sentence a claim:** a figure (not a date or year), a comparison, an expectation, a cause, or a hedge, or a credited source. Plain narration is not itemized. Idioms are excluded ("grew up", "fell ill"), and so are numbers inside names ("Covid-19").
+
+**Rules carried over from quotes.** Position may be inferred, never meaning. "It suggests" and "the data suggests" take the source of the sentence before (credit level inferred). "He said" takes the most recent clause-subject name in this or the previous paragraph, but only someone the article credits elsewhere (as a source or a quoted speaker); otherwise it stays unidentified, with the basis "no one it can be linked to". "Reportedly" and "allegedly" credit an unnamed report (unidentified). "Estimated" with no estimator named is no source (none), matching reviewed test label C07. A claim with no source is not thereby doubtful; the sorting describes the article, never the claim's truth.
+
+**The claim ledger** (`claim_ledger.py`) keeps the unidentified and no-source claims for later, outside the article, in `data/real/ledger/claims.json` (never committed). For each claim it records the exact words, where and when it was first seen, what would identify the source ("the name of the source credited (a huge poll of voters)", "who made the estimate"), every later sighting in other articles (similar wording at 0.6 or above), figures that differ between sightings, identical wording across outlets (possibly one origin), a source once found and whether its wording matched, and the reader's own dated notes. An entry is never marked true or false. Commands: `sort`, `add`, `list`, `show`, `source`, `note`.
+
+**Results.** Development (Al Jazeera, every sentence labeled by hand before the code was written): 31 of 31 claims logged, in the right group, with the right source. A perfect score on the article it was built against shows fit, not accuracy, so the other four development articles were checked by eye; that found and fixed pronoun speakers, coordinated verbs ("tested positive ... and told"), an inverted-credit misread, "claims by Trump", idioms and abbreviations.
+
+Held-out (BBC midterm results, labels reviewed before the code existed), scored once:
+
+| Logged as a claim | Right group | Right source | Unlabeled sentences logged |
+|---|---|---|---|
+| 8 of 9 | 8 of 9 | 7 of 9 | 14 |
+
+The two misses, left as scored: C06 is a scoring artifact (the label holds only the end of a sentence, so the match fell below threshold; the tool sorted the full sentence correctly as unidentified, credited to the poll). C05 is a real gap: "It suggests" follows "The poll also asked...", which names the poll without a reporting verb, so there was no credited sentence for "It" to take; the group is right but the source shows as "It". The 14 unlabeled sentences are the seat results, swings and turnout, claims under the rule that the test labels did not itemize. They are not scored. From the next held-out article on, every sentence is labeled before the run, as on the development article.
+
 ## Sampling real articles
 
 Articles are gathered the way an ordinary reader meets them (feeds, searches, shared links), not picked to suit the tool. For each one, save in `data/real/`:

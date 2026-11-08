@@ -1,0 +1,281 @@
+"""Claim sorting: every sentence of an article sorted by whether it makes a checkable claim and where the claim is credited.
+
+Groups (the reader's question is "can I check where this came from?"):
+    identified    the sentence credits a source the reader can find: a named person or an identifiable body
+    unidentified  the sentence credits something, but not findably: "a poll", "the data", "experts", "reportedly"
+    none          a claim with no source in the sentence: the reporter's own voice
+Not claims:
+    narration     plain description with no figure, comparison, expectation, cause or hedge and no credited source
+    quoted        a sentence built around a direct quote (the quote layer checks it)
+    question      ends in a question mark: asks, does not assert
+    note          the outlet stating what it could not verify
+    clutter       page furniture: newsletter, follow and comment prompts, update notices, menu lines
+
+A claim is a sentence with at least one signal (figure, comparison, expectation, cause, hedge) or a credited source.
+
+Inference rule, as for quotes: position may be inferred, never meaning or intent. "It suggests" and "the data suggests"
+take the source of the sentence just before (credit level 'inferred'); nothing is credited from outside knowledge.
+The sorting describes where a claim stands. It never says whether a claim is true, and a claim with no source is not
+thereby doubtful: reporters state much that is well founded in their own voice.
+"""
+import re
+from .extract import _paragraphs, _is_body, NOT_NAMES, extract_units
+from .model import Piece
+
+MONTHS = r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?'
+DATE = re.compile(r'\b' + MONTHS + r'\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+' + MONTHS + r'|\b(?:19|20)\d\d\b|\b\d{1,2}:\d\d\b')
+NUMWORD = (r'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|'
+           r'hundreds?|thousands?|millions?|billions?|dozens?|half|halves|thirds?|quarters?|majority|minority')
+SIGNALS = {
+    'figure': None,                                   # handled in _has_figure
+    'comparison': re.compile(r'\b(?:more|less|fewer|higher|lower|larger|smaller|bigger|greater|increased?|increases|decreased?|'
+                             r'rose|risen|fell(?!\s+(?:ill|asleep|into|in love))|fallen|grew(?!\s+up)|record|records|than|compared|comparison|since|turnaround|beyond|'
+                             r'biggest|largest|highest|lowest|deadliest|longest|worst|best|most|least|unusually|swung|swings?|shift)\b', re.I),
+    'expectation': re.compile(r'\b(?:expected|expects?|likely|unlikely|would|will|could|may|might|forecasts?|predicted|projected|'
+                              r'poised|on track)\b', re.I),
+    'cause': re.compile(r'\b(?:because|due to|caused?|causes|reasons?|led to|leading|result of|as a result|designed to|'
+                        r'in order to|in hopes of|to help|blow to|so that|therefore|thanks to)\b', re.I),
+    'hedge': re.compile(r'\b(?:suggests?|suggested|appears?|appeared|seems?|seemed|looks? to be|estimated|estimates?|reportedly|'
+                        r'allegedly|alleged|apparently|possibly|probably|nearly|roughly|approximately|provisional|unconfirmed)\b', re.I),
+}
+REPORT = (r'(?:said|says|added|adds|told|tells|explained|wrote|writes|written|posted|noted|warned|insisted|argued|claimed|claims|'
+          r'stated|responded|replied|projected|projects|reported|reports|found|finds|showed|shows?|suggests?|suggested|put|puts|'
+          r'cited|cites?|dismissed|assessed|announced|confirmed|denied|denies|believes?|predicted|forecast|estimated|estimates)')
+AUX = r'(?:(?:has|have|had|also|since|now|repeatedly|previously|later|earlier|again|already)\s+){0,3}'
+UNNAMED = re.compile(r'\b(?:reportedly|allegedly|purportedly|according to (?:reports|sources|media reports)|sources say|'
+                     r'is said to|are said to|it is understood|alleged)\b', re.I)
+NOTE = re.compile(r'\b(?:cannot|could not|can ?not|has not been able to|was unable to|have not been able to)\s+(?:independently\s+)?verify\b', re.I)
+CLUTTER = re.compile(r'^(?:follow|sign up|subscribe|listen|watch|read more|click|please take a moment|comments?\b)|'
+                     r'\b(?:sign up here|this story has been updated|community guidelines|be notified when new comments|newsletter)\b', re.I)
+RUN_TOGETHER = re.compile(r'\d[A-Z][a-z]')         # '4Claims': text of two page elements run together (case matters)
+GENERIC_HEADS = re.compile(r'\b(?:poll|polls|survey|surveys|data|study|studies|report|reports|figures|analysis|research|'
+                           r'observers|experts|officials|analysts|sources|critics|residents|people|voters|groups?|estimates?)\b', re.I)
+PRONOUN = {'it', 'they', 'this', 'these', 'that'}
+PERSONAL = {'he', 'she'}
+DEMONYM = re.compile(r'^[A-Z][a-z]+(?:ians|ans|ese|ists)$')
+SUBORD = re.compile(r'^(?:when|if|while|as|because|although|though|after|before|since|until|unless|whereas)\b', re.I)
+LEADERS = re.compile(r'^(?:and|but|so|yet|however|in addition|meanwhile|still|now|then|also)\b[\s,]*', re.I)
+ABBREV = re.compile(r'\b(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St|Jr|Sr|Prof|Gen|Lt|Col|No|vs|U\.S|U\.K|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.')
+NAME_RUN = re.compile(r"^((?:[A-Z][\w’'\-]*)(?:\s+[A-Z][\w’'\-]*)*)")
+LINK = re.compile(r'\[([^\]]*)\]\([^)]*\)')
+
+
+def sentences(paragraph):
+    p = ABBREV.sub(lambda m: m.group(1) + '\x00', paragraph)
+    parts = [x for x in re.split(r'(?<=[.!?])["”’]?\s+(?=["“‘(]?[A-Z0-9])', p) if x.strip()]
+    out = []
+    for x in parts:                                   # keep a quotation that runs over several sentences in one piece
+        if out and _open_quote(out[-1]):
+            out[-1] += ' ' + x
+        else:
+            out.append(x)
+    return [x.replace('\x00', '.').strip() for x in out]
+
+
+def _open_quote(s):
+    return s.count('“') > s.count('”') or (s.count('"') % 2 == 1)
+
+
+def _has_figure(s):
+    t = DATE.sub(' ', re.sub(r'\b[A-Za-z]+-\d+\b', ' ', s))     # Covid-19, F-16: names, not figures
+    if re.search(r'\d', t) or '%' in t:
+        return True
+    return bool(re.search(r'\b(?:' + NUMWORD + r')\b|\b(?:two|three)-(?:thirds|quarters)\b', t, re.I))
+
+
+def signals(s):
+    out = ['figure'] if _has_figure(s) else []
+    out += [k for k, rx in SIGNALS.items() if rx is not None and rx.search(s)]
+    return out
+
+
+def _proper(np):
+    """True when the phrase names someone findable: a capitalized name or an acronym that is not a generic group or demonym."""
+    toks = re.findall(r"[A-Za-z][\w\-]*", np.replace('’s', '').replace("'s", ''))
+    for i, t in enumerate(toks):
+        if t.isupper() and len(t) >= 2:
+            return True
+        if t[0].isupper() and t not in NOT_NAMES and not DEMONYM.match(t) and t.lower() not in PRONOUN:
+            if i == 0 and t in ('A', 'An', 'The'):
+                continue
+            if GENERIC_HEADS.fullmatch(t):
+                continue
+            return True
+    return False
+
+
+def _subject_before(text_before):
+    """The noun phrase just before a reporting verb: the last comma segment, skipping a relative clause ('X, who ..., said')."""
+    segs = [x.strip() for x in re.split(r'[,–—;:]', text_before)]
+    while segs and (not segs[-1] or re.match(r'^(?:who|which|whose|whom)\b', segs[-1], re.I)):
+        segs.pop()
+    if not segs:
+        return ''
+    np = LEADERS.sub('', segs[-1]).strip()
+    if SUBORD.match(np):
+        return ''
+    if re.search(r'\band$', np):                    # 'Matthews tested positive for Covid and told': the clause subject
+        m = NAME_RUN.match(np)
+        np = m.group(1) if m else ''
+    else:
+        np = re.split(r'\b(?:after|before|when|while|because|that|if|until|once)\s+', np)[-1].strip()
+    if not np or re.match(r'^(?:what|who|which|how|why|where)\b', np, re.I):
+        return ''
+    words = np.split()
+    return ' '.join(words[-9:])
+
+
+def _initial_np(s):
+    first = re.split(r'[,–—;:]', s)[0]
+    m = re.match(r"^(.*?)\s+(?:was|were|is|are|has|have|had|will|would|did)\b", first)
+    return LEADERS.sub('', (m.group(1) if m else ' '.join(first.split()[:5]))).strip()
+
+
+def find_source(s):
+    """(credited phrase, verb, how) for the source a sentence credits, or (None, None, None)."""
+    m = re.search(r'\baccording to\s+(.+?)(?:,|\.$|$)', s)
+    if m and not re.match(r'(?:reports|sources|media reports)\b', m.group(1)):
+        return m.group(1).strip(), 'according to', 'according to'
+    m = re.search(r'\b(?:claims?|statements?|remarks?|allegations?|assessments?|comments?)\s+(?:by|from)\s+'
+                  r"((?:the\s+)?[A-Z][\w’'\-]*(?:\s+[A-Z][\w’'\-]*)*)", s)
+    if m and _proper(m.group(1)):
+        return m.group(1).strip(), re.match(r'\w+', m.group(0)).group(0), 'by'
+    m = re.search(r',\s*' + REPORT + r'\s+((?:the\s+)?[A-Z][\w’\'\-]*(?:\s+(?:[A-Z(][\w’\'\-)]*|of|for|the|and))*)(?=\s*[,.;]|\s*$)', s)
+    if m:
+        return m.group(1).strip(), re.search(REPORT, m.group(0)).group(0), 'inverted'
+    m = re.search(r'\b(?:leading|led|prompting|prompted)\s+((?:[A-Z]?\w+\s+){1,3}?)to\s+(?:believe|think|conclude|fear)\b', s)
+    if m:
+        return m.group(1).strip(), 'believe', 'belief'
+    m = re.search(r'\b(?:after|by|while|before)\s+(?:reporting|saying|claiming|writing|posting|announcing|warning)\s+that\b', s)
+    if m:
+        return _initial_np(s), re.search(r'(?:reporting|saying|claiming|writing|posting|announcing|warning)', m.group(0)).group(0), 'subject'
+    for m in re.finditer(r'\b' + AUX + r'(' + REPORT + r')\b', s):
+        verb = m.group(1)
+        if verb in ('estimated', 'estimates') and not re.match(r'\s+(?:that|the|at)\b', s[m.end():]):
+            continue                                   # 'estimated recruitment capacity': an adjective, not a verb
+        if verb in ('found', 'put', 'puts', 'shows', 'show', 'showed', 'finds') and not re.match(r'\s+(?:that|the|\d|it|at)|\s*[.,]', s[m.end():]):
+            continue
+        np = _subject_before(s[:m.start()])
+        if np:
+            return np, verb, 'subject'
+    return None, None, None
+
+
+def _classify(np, prev):
+    """Group for a credited phrase. prev: the previous credited claim (dict) in reach, for position inference."""
+    low = np.lower().strip()
+    if low in PERSONAL:
+        return 'pending', np, 'inferred', ''
+    first = low.split()[0] if low.split() else ''
+    if low in PRONOUN or (first == 'the' and GENERIC_HEADS.search(low) and not _proper(np)):
+        if prev:
+            return prev['group'], prev['credited_to'], 'inferred', f'"{np}" refers back to the source in the sentence before'
+        return 'unidentified', np, 'attributed', f'"{np}" is not named in the article'
+    if _proper(np):
+        return 'identified', np, 'attributed', ''
+    return 'unidentified', np, 'attributed', f'"{np}" is not named or identifiable from the article'
+
+
+def _strip_quotes(s):
+    return re.sub(r'[“"][^”"]*[”"]', ' ', s)
+
+
+def sort_article(body):
+    """Sort every sentence of an article body. Returns a list of dicts in reading order."""
+    body = LINK.sub(r'\1', body)
+    out, prev, n = [], None, 0
+    for pi, para in enumerate(_paragraphs(body)):
+        if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
+            continue
+        if not _is_body(para):
+            continue
+        for s in sentences(para):
+            n += 1
+            row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
+                   'credit_level': '', 'basis': '', 'nearby_source': ''}
+            words_in_quotes = sum(len(q.split()) for q in re.findall(r'[“"]([^”"]*)[”"]?', s))
+            if CLUTTER.search(s) or RUN_TOGETHER.search(s):
+                row['group'] = 'clutter'
+            elif s.rstrip('"”’\'').endswith('?'):
+                row['group'] = 'question'
+            elif NOTE.search(s):
+                row['group'] = 'note'
+            elif words_in_quotes >= 4:
+                row['group'] = 'quoted'
+            else:
+                plain = _strip_quotes(s)
+                row['signals'] = signals(plain)
+                np, verb, how = find_source(plain)
+                reach = prev if prev and pi - prev['paragraph'] <= 1 else None
+                if np:
+                    g, who, level, basis = _classify(np, reach)
+                    row.update(group=g, credited_to=who, verb=verb, credit_level=level, basis=basis)
+                elif UNNAMED.search(plain):
+                    w = UNNAMED.search(plain).group(0)
+                    row.update(group='unidentified', credited_to=f'not named ("{w}")', verb=w, credit_level='attributed',
+                               basis=f'"{w}" credits a source the article does not name')
+                elif row['signals']:
+                    row['group'] = 'none'
+                    if re.search(r'\bestimated?\b', plain, re.I):
+                        row['basis'] = '"estimated": who made the estimate is not named'
+                    if reach:
+                        row['nearby_source'] = reach['credited_to']
+                else:
+                    row['group'] = 'narration'
+                if row['group'] in ('identified', 'unidentified') and row['credited_to']:
+                    prev = row
+            row['names'] = _subject_names(s)
+            out.append(row)
+    speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
+    _resolve_personal(out, speakers)
+    for r in out:
+        r.pop('names', None)
+    return out
+
+
+def _subject_names(s):
+    """Names standing as clause subjects: the run of capitalized words opening each comma segment."""
+    names = []
+    for seg in re.split(r'[,–—;:]', _strip_quotes(s)):
+        m = NAME_RUN.match(LEADERS.sub('', seg.strip()))
+        if m and _proper(m.group(1)) and m.group(1).split()[0] not in NOT_NAMES:
+            names.append(m.group(1))
+    return names
+
+
+def _resolve_personal(rows, speakers=()):
+    """'He said' / 'she said': the most recent clause-subject name, in this or the previous paragraph, that the article
+    credits elsewhere as a source. Otherwise the claim stays unidentified: no one is credited by guesswork."""
+    known = {r['credited_to'].split()[-1] for r in rows if r['group'] == 'identified' and r['credited_to']}
+    known |= {w.split()[-1] for w in speakers}
+    for i, r in enumerate(rows):
+        if r['group'] != 'pending':
+            continue
+        who = None
+        for j in range(i - 1, -1, -1):
+            if r['paragraph'] - rows[j]['paragraph'] > 1:
+                break
+            hits = [n for n in rows[j]['names'] if n.split()[-1] in known]
+            if hits:
+                who, src = hits[-1], rows[j]['text']
+                break
+        if who:
+            r.update(group='identified', credited_to=who, credit_level='inferred',
+                     basis=f'"{r["credited_to"]}" taken as {who}, the subject of an earlier sentence: "{src[:80]}"')
+        else:
+            r.update(group='unidentified', credit_level='attributed', basis=f'"{r["credited_to"]}": no one it can be linked to')
+
+
+CLAIM_GROUPS = ('identified', 'unidentified', 'none')
+IDENTIFY_BY = {
+    'unidentified': 'the name of the source credited ({})',
+    'none': 'a source for this statement',
+}
+
+
+def identify_by(row):
+    if row['group'] == 'unidentified':
+        return IDENTIFY_BY['unidentified'].format(row['credited_to'])
+    if row['basis'].startswith('"estimated"'):
+        return 'who made the estimate'
+    return IDENTIFY_BY['none']

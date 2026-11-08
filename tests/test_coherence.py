@@ -208,6 +208,65 @@ def test_credit_levels_and_narrow_context_inference():
     assert 'inferred' in notes['obstruction'] and not violations(notes['obstruction'])
 
 
+def test_claim_sorting_groups_sources_and_never_guesses_a_person():
+    from coherence.claims import sort_article
+    body = '\n'.join([
+        'The city council approved the budget on Tuesday.',
+        'Spending rose 12% from last year, according to the Office of Budget Review.',
+        'A survey of residents suggests most support the plan.',
+        'It also suggests a third would pay more for faster repairs.',
+        'Road repairs will likely be delayed until spring.',
+        'Officials said the delay was due to staff shortages.',
+        'The estimated cost is $4 million.',
+        'Supplies have reportedly run short.',
+        'Mayor Dana Park said the plan was fair.',
+        'He also said repairs would start soon.',
+        'The council cannot independently verify the survey figures.',
+        'Will the plan pass?',
+        'Sign up here for our newsletter.',
+        'Dana Park grew up in the city and fell ill last winter.'])
+    r = {x['text'][:19]: x for x in sort_article(body)}
+    assert r['The city council ap']['group'] == 'narration'
+    assert r['Spending rose 12% f']['group'] == 'identified' and 'Budget Review' in r['Spending rose 12% f']['credited_to']
+    assert r['A survey of residen']['group'] == 'unidentified'
+    s = r['It also suggests a ']
+    assert s['group'] == 'unidentified' and s['credit_level'] == 'inferred'          # "It" takes the survey by position
+    assert r['Road repairs will l']['group'] == 'none' and 'expectation' in r['Road repairs will l']['signals']
+    assert r['Officials said the ']['group'] == 'unidentified'                        # a generic group is not findable
+    assert r['The estimated cost ']['group'] == 'none' and 'estimate' in r['The estimated cost ']['basis']
+    assert r['Supplies have repor']['group'] == 'unidentified'
+    assert r['Mayor Dana Park sai']['group'] == 'identified'
+    h = r['He also said repair']
+    assert h['credit_level'] == 'inferred' and h['credited_to'].endswith('Park')
+    assert r['The council cannot ']['group'] == 'note'
+    assert r['Will the plan pass?']['group'] == 'question'
+    assert r['Sign up here for ou']['group'] == 'clutter'
+    assert r['Dana Park grew up i']['group'] == 'narration'                           # idioms are not comparisons
+    lone = {x['text'][:10]: x for x in sort_article('Prices are expected to fall.\nShe said the forecast was cautious.')}
+    assert lone['She said t']['group'] == 'unidentified'                              # no one to link "she" to: no guess
+    assert not any(violations(x['basis']) for x in sort_article(body))
+
+
+def test_claim_ledger_logs_unchecked_claims_and_records_sightings(tmp=None):
+    import tempfile, claim_ledger as cl
+    d = Path(tempfile.mkdtemp())
+    a1, a2, led = d / 'a1.txt', d / 'a2.txt', d / 'ledger.json'
+    a1.write_text('Head\nMayor Dana Park said the plan was fair.\nThe estimated cost is $4 million.\n', encoding='utf-8')
+    a2.write_text('Head\nThe estimated cost is $5 million.\nThe estimated cost is $4 million.\n', encoding='utf-8')
+    cl.main(['--ledger', str(led), 'add', str(a1), '--outlet', 'One'])
+    cl.main(['--ledger', str(led), 'add', str(a1), '--outlet', 'One'])          # adding twice changes nothing
+    cl.main(['--ledger', str(led), 'add', str(a2), '--outlet', 'Two'])
+    e = json.loads(led.read_text(encoding='utf-8'))['claims']
+    assert len(e) == 1 and e[0]['group'] == 'none'                            # the named-source sentence is not logged
+    assert len(e[0]['sightings']) == 3 and len(cl.origins(e[0])) == 2         # identical wording in two outlets: one origin
+    assert any('figures_differ' in s for s in e[0]['sightings'])
+    cl.main(['--ledger', str(led), 'source', 'L0001', '--source', 'council minutes', '--wording', 'matches'])
+    cl.main(['--ledger', str(led), 'note', 'L0001', 'first reading'])
+    e = json.loads(led.read_text(encoding='utf-8'))['claims'][0]
+    assert e['status'] == 'source found' and e['reader_notes'][0]['note'] == 'first reading'
+    assert 'true' not in json.dumps(e).lower() and 'false' not in json.dumps(e).lower()
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
