@@ -56,6 +56,7 @@ DEMONYM = re.compile(r'^[A-Z][a-z]+(?:ians|ans|ese|ists)$')
 SUBORD = re.compile(r'^(?:when|if|while|as|because|although|though|after|before|since|until|unless|whereas)\b', re.I)
 LEADERS = re.compile(r'^(?:and|but|so|yet|however|in addition|meanwhile|still|now|then|also)\b[\s,]*', re.I)
 CONTINUES = re.compile(r'^(by comparison|in comparison|by contrast|in contrast|compared with|compared to|similarly|likewise|also|in addition)\b', re.I)
+TIE = re.compile(r'\b(however|by comparison|in comparison|by contrast|in contrast|similarly|likewise|also|meanwhile|even so)\b', re.I)
 ABBREV = re.compile(r'\b(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St|Jr|Sr|Prof|Gen|Lt|Col|No|vs|U\.S|U\.K|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.')
 NAME_RUN = re.compile(r"^((?:[A-Z][\w’'\-]*)(?:\s+[A-Z][\w’'\-]*)*)")
 LINK = re.compile(r'\[([^\]]*)\]\([^)]*\)')
@@ -210,7 +211,7 @@ def sort_article(body):
         for s in sentences(para):
             n += 1
             row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
-                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': ''}
+                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': ''}
             near = before if before and pi - before['paragraph'] <= 1 else None
             kept = before
             before = None                                 # only the sentence directly before can serve a pronoun
@@ -265,9 +266,24 @@ def sort_article(body):
             bp += 1
     speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
     _resolve_personal(out, speakers)
+    _forward_notes(out)
     for r in out:
         r.pop('names', None)
     return out
+
+
+def _forward_notes(rows):
+    """Forward note (reviewed Nov 8): a sentence with no source, directly followed by one that credits a source and is tied
+    back to it by a word near its start ("In September and October, however, ... ISW assessments show"). Never a credit."""
+    content = [r for r in rows if r['group'] not in ('clutter', 'question')]
+    for a, b in zip(content, content[1:]):
+        if a['group'] != 'none' or b['group'] not in ('identified', 'unidentified') or not b['credited_to'] or _bare(b['credited_to']):
+            continue
+        if b['paragraph'] - a['paragraph'] > 1:
+            continue
+        m = TIE.search(' '.join(b['text'].split()[:8]))
+        if m:
+            a['forward'] = f'no source in this sentence; the next sentence, tied to it by "{m.group(1)}", credits {b["credited_to"]}'
 
 
 def _subject_names(s):

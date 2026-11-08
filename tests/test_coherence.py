@@ -296,6 +296,18 @@ def test_continuation_marker_notes_a_possible_link_without_crediting():
     assert not violations(c['continuation'])
 
 
+def test_forward_note_needs_a_tie_word_and_never_credits():
+    from coherence.claims import sort_article
+    r = {x['text'][:12]: x for x in sort_article(
+        'In spring, sales rose by 30 units.\nIn autumn, however, sales fell 12%, Trade Board figures show.\n'
+        'Prices are higher this year.\nThe Trade Board put the average price at 40 dollars.')}
+    a = r['In spring, s']
+    assert a['group'] == 'none' and a['credited_to'] == ''
+    assert a['forward'] == 'no source in this sentence; the next sentence, tied to it by "however", credits Trade Board figures'
+    assert r['Prices are h']['forward'] == ''                                  # next sentence credits a source but has no tie word
+    assert not violations(a['forward'])
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

@@ -89,6 +89,8 @@ def cmd_sort(a):
                 print(f"         {r['basis']}")
             if r.get('continuation'):
                 print(f"         {r['continuation']}")
+            if r.get('forward'):
+                print(f"         {r['forward']}")
             elif r['nearby_source'] and not r['basis']:
                 print(f"         the sentence before credits {r['nearby_source']}")
     return 0
