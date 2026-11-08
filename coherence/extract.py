@@ -84,6 +84,48 @@ def _cue_before(text):
     return None, None
 
 
+ROLE_NORM = {'democratic': 'democrat', 'sen': 'senator', 'sen.': 'senator', 'rep': 'representative', 'rep.': 'representative'}
+ROLE_FILLER = r"(?:(?:Senate|House|U\.S\.|Sen\.|Rep\.|candidate|nominee|opponent|challenger|incumbent|his|her|their)\s+){0,4}"
+BINDING = re.compile(r"\b(?i:(" + '|'.join(sorted({r.lower() for r in ROLES} | {'gop'}, key=len, reverse=True)) + r"))\.?\s+"
+                     + ROLE_FILLER + NAME)            # only the role word ignores case; the name must be capitalized
+
+
+def _norm_role(word):
+    w = word.lower().rstrip('.')
+    return ROLE_NORM.get(w, w)
+
+
+def _role_bindings(paras, keep_idx):
+    """Places where the article itself puts a role and a name together ('Republican Mike Rogers', 'Democratic nominee
+    Abdul El-Sayed'). Returns [(para_index, role, name, the words that state it)]."""
+    out = []
+    for pi, (p, k) in enumerate(zip(paras, keep_idx)):
+        if k != 'body':
+            continue
+        t = DQ_SPAN.sub(' ', p)
+        for m in BINDING.finditer(t):
+            name = _clean_name(re.sub(r"[’']s$", '', m.group(2)))
+            if name and not all(w.rstrip('.') in ROLES for w in name.split()):
+                out.append((pi, _norm_role(m.group(1)), name, m.group(0).strip()))
+    return out
+
+
+def _resolve_role(role_phrase, pi, bindings):
+    """Position rule for roles: link 'the Republican' to a name only when the article states the link. Use the nearest
+    binding before the quote, provided no other name is bound to that role between it and the quote; with none before,
+    use a later binding only if the article binds that role to exactly one name. Otherwise leave the role as written."""
+    role = _norm_role(role_phrase.split()[-1])
+    hits = [b for b in bindings if b[1] == role]
+    before = [b for b in hits if b[0] <= pi]
+    if before:
+        near = before[-1]
+        if all(b[2].split()[-1] == near[2].split()[-1] for b in before if b[0] >= near[0]):
+            return near
+        return None
+    names = {b[2].split()[-1] for b in hits}
+    return hits[0] if len(names) == 1 else None
+
+
 def _known_speakers(paras):
     """People the article credits by name with a speech verb anywhere in its own words. {surname: name as written}."""
     known = {}
@@ -166,7 +208,7 @@ def _scan(paras):
 def extract_units(piece: Piece):
     units, last_speaker, last_quote_para = [], None, None
 
-    def add(text, who, cue, pos, kind, span, nparas, context=''):
+    def add(text, who, cue, pos, kind, span, nparas, context='', basis=''):
         text = re.sub(r'\s+', ' ', text).strip().rstrip(',').strip()
         if len(text) < 2:
             return
@@ -175,7 +217,7 @@ def extract_units(piece: Piece):
         units.append(Unit(unit_id=f'{piece.piece_id}-U{len(units) + 1}', piece_id=piece.piece_id, text=text,
                           attributed_to=who, position=pos, char_span=span, kind=kind,
                           has_ellipsis=bool(ELLIPSIS.search(text)), paragraphs=nparas, attribution_cue=cue,
-                          context=re.sub(r'\s+', ' ', context).strip()))
+                          context=re.sub(r'\s+', ' ', context).strip(), attribution_basis=basis))
 
     # headline: 'Name: "quote"' or a quote anywhere in it
     for m in re.finditer(r'[“"‘]([^”"’]{2,}?)[”"’]', piece.headline or ''):
@@ -194,6 +236,15 @@ def extract_units(piece: Piece):
         elif _is_body(p):
             paras.append(p); keep_idx.append('body')
     known = _known_speakers([p for p, k in zip(paras, keep_idx) if k == 'body'])
+    bindings = _role_bindings(paras, keep_idx)
+
+    def link_role(cue, who, pi):
+        if cue != 'role':
+            return who, ''
+        b = _resolve_role(who, pi, bindings)
+        if not b:
+            return who, ''
+        return b[2], f'{who} = {b[2]}, from "{b[3]}" (paragraph {b[0] + 1})'
 
     quotes = _scan([p if k == 'body' else '' for p, k in zip(paras, keep_idx)])
     items = [('sub', pi) for pi, k in enumerate(keep_idx) if k == 'sub']
@@ -234,7 +285,8 @@ def extract_units(piece: Piece):
         if kind_ == 'qhead':
             m = QUOTE_HEAD.match(paras[item])
             cue, who = _named(m.group(2))
-            add(m.group(1), who, cue, 'caption', 'caption', None, 1, paras[item][m.end(1):])
+            who, basis = link_role(cue, who, item)
+            add(m.group(1), who, cue, 'caption', 'caption', None, 1, paras[item][m.end(1):], basis)
             last_quote_para = None
             continue
         spans = item
@@ -248,6 +300,7 @@ def extract_units(piece: Piece):
         cue, who = _cue_after(after)
         if not cue:
             cue, who = _cue_before(before)
+        who, basis = link_role(cue, who, p0)
         if cue == 'pronoun':
             who = resolve_pronoun(p0, s0)
         prev = units[-1] if units else None
@@ -261,6 +314,6 @@ def extract_units(piece: Piece):
                     and (not text.rstrip().endswith(('.', '!', '?', ',')) or text.lstrip()[:1].islower()))
         pos = 'lede' if p0 == 0 and s0 <= 1 else 'body'
         add(text, who, cue, pos, 'fragment' if fragment else 'full', (p1, e1), len({pi for pi, _, _ in spans}),
-            before + ' … ' + after)
+            before + ' … ' + after, basis)
         last_quote_para = p1
     return units

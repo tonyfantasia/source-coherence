@@ -151,6 +151,24 @@ def test_fragment_negation_carried_by_reporter_is_not_flagged_and_unattributed_t
     assert term['alignment'].status == 'not_traced' and not term['traced']
 
 
+def test_role_links_to_a_name_only_when_the_article_states_it_and_only_one_name_fits():
+    body = ('Republican Dana Park and Democrat Lee Lane debated in Ohio.\n'
+            '“Lane is wrong,” the Republican said.\n'
+            'In Iowa, Republican Sam Cole faced Democrat Ann Moy.\n'
+            '“Moy is wrong,” the Republican said.\n'
+            'Afterward, Republican Dana Park and Republican Sam Cole both spoke to reporters.\n'
+            '“Taxes are too high,” the Republican said.')
+    u = {x.text: x for x in extract_units(Piece('R', '', body))}
+    assert u['Lane is wrong'].attributed_to == 'Dana Park'          # nearest binding in scope
+    assert 'Republican Dana Park' in u['Lane is wrong'].attribution_basis
+    assert u['Moy is wrong'].attributed_to == 'Sam Cole'           # second section rebinds the role
+    assert u['Taxes are too high'].attributed_to == 'the republican'  # two names fit: left as written
+    head = extract_units(Piece('H', '', '“Not true,” the Democrat replied.\nDemocrat Lee Lane spoke later.'))[0]
+    assert head.attributed_to == 'Lee Lane'                        # later binding, one name in the article
+    none = extract_units(Piece('N', '', '“Not true,” the Democrat replied.\nLane spoke later.'))[0]
+    assert none.attributed_to == 'the democrat' and not none.attribution_basis   # no stated link: no inference
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

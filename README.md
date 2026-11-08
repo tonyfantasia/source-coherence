@@ -28,7 +28,7 @@ A passage is primary when it can be traced to a person, ideally with place, time
 
 ## Inference rule
 
-The tool may infer **position**: who is speaking from the structure of a transcript or article (a question followed by an answer, a quote paragraph continuing the previous speaker, a pronoun pointing back to the last named speaker). Every such inference is labeled as inferred, so the reader can see it. The tool never infers **meaning, interpretation or intent**: what a speaker meant, why they said it, or what a passage implies beyond its words.
+The tool may infer **position**: who is speaking from the structure of a transcript or article (a question followed by an answer, a quote paragraph continuing the previous speaker, a pronoun pointing back to the last named speaker). Every such inference is labeled as inferred, so the reader can see it. **Roles** count as position (approved Nov 8, 2026): "the Republican" or "Democrat responds" is linked to a name only when the article itself puts the role and the name together ("Republican Mike Rogers"), using the nearest such link before the quote and only if no other name is linked to that role in between (a role mentioned before any link is resolved only if the article links it to exactly one name). The linking words are shown with the credit. Outside knowledge is never used: if the article never states the link, the role stays as written. The tool never infers **meaning, interpretation or intent**: what a speaker meant, why they said it, or what a passage implies beyond its words.
 
 ## Reader-benefit rule
 

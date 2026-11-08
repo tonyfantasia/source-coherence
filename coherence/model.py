@@ -77,6 +77,7 @@ class Unit:
     paragraphs: int = 1                  # how many paragraphs the quote spans
     attribution_cue: Optional[str] = None  # name | role | pronoun | continuation | implied | None
     context: str = ''                    # the reporter's words around the quote in its paragraph
+    attribution_basis: str = ''          # for inferred credits: the text that links a role to a name
 
 
 @dataclass
