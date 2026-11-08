@@ -26,6 +26,15 @@ python demo.py                  # what a reader sees for a sample article
 
 A passage is primary when it can be traced to a person, ideally with place, time and event. `Source.attribution_completeness()` reports how many of the four are known (0-4). Anything without a person is secondary or hearsay.
 
+## Quote kinds: attribution, not length
+
+Adopted Nov 8, 2026. Quote marks inside a reporter's own sentence are either **mixed quotation** (the words are credited to someone) or **scare quotes** (a word marked as someone else's, or disputed, without saying whose) (Davidson, 1979; Cappelen & Lepore). So the test is whether the sentence says whose words they are, by name, pronoun, role, or a verb such as "accused" or "claims by":
+
+- **Yes:** a **fragment**, credited to that person, however short ("he liked 'parts' of the latter" is Hamilton's).
+- **No:** a **term**, with no speaker, never traced to a source ("any scrutiny is suddenly labeled 'Islamophobia'").
+
+The extractor's fallback (one or two quoted words with no speaker found are a term) matches the rule; where it misses a speaker introduced by a non-speech verb, that is an attribution gap, not a different rule.
+
 ## Inference rule
 
 The tool may infer **position**: who is speaking from the structure of a transcript or article (a question followed by an answer, a quote paragraph continuing the previous speaker, a pronoun pointing back to the last named speaker). Every such inference is labeled as inferred, so the reader can see it. **Roles** count as position (approved Nov 8, 2026): "the Republican" or "Democrat responds" is linked to a name only when the article itself puts the role and the name together ("Republican Mike Rogers"), using the nearest such link before the quote and only if no other name is linked to that role in between (a role mentioned before any link is resolved only if the article links it to exactly one name). The linking words are shown with the credit. Outside knowledge is never used: if the article never states the link, the role stays as written. The tool never infers **meaning, interpretation or intent**: what a speaker meant, why they said it, or what a passage implies beyond its words.
