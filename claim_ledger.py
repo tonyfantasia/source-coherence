@@ -6,6 +6,7 @@
     python claim_ledger.py show L0003                 # one claim: sightings, wordings, source, notes
     python claim_ledger.py source L0003 --source "CBS News exit poll, published Nov 4" --wording matches
     python claim_ledger.py note L0003 "My first reading: I accepted this without a source."
+    python claim_ledger.py trace L0003 --looked "related Al Jazeera article, Nov 6" --found no
 
 The ledger is a JSON file, data/real/ledger/claims.json by default (never committed; --ledger to use another).
 Outlet, date and link come from the article's .gold.json when there is one, or from --outlet --date --url.
@@ -25,6 +26,11 @@ ROOT = Path(__file__).parent
 DEFAULT = ROOT / 'data/real/ledger/claims.json'
 LOGGED = ('unidentified', 'none')
 WORDING = ('matches', 'differs', 'not compared')
+# Working limit (set Nov 8 2026 by Anthony Fantasia): the tool looks no more than one step beyond the article for a source.
+# Reasoning, recorded as his hypothesis: the average reader does not follow more than one link to find more information.
+# Not a standard from the literature. A claim not found within the limit is 'not traced', which describes the search
+# (where, how far, when), never the claim: a later look can still find a source.
+TRACE_LIMIT = 1
 SAME_CLAIM = 0.6          # word-sequence similarity at which a new sentence counts as a sighting of a logged claim
 SAME_WORDING = 0.95       # at or above this, two sightings share wording (possibly one origin, e.g. a syndicated story)
 
@@ -137,7 +143,8 @@ def cmd_list(a):
         print(f'The ledger is empty ({a.ledger}).')
         return 0
     rows = sorted(led['claims'], key=lambda e: (e['status'] != 'open', e['id']))
-    print(f"{len(rows)} claims ({sum(e['status'] == 'open' for e in rows)} with no source found yet)\n")
+    print(f"{len(rows)} claims ({sum(e['status'] != 'source found' for e in rows)} with no source found yet; "
+          f"{sum(e['status'] == 'not traced' for e in rows)} looked for within the one-step limit)\n")
     print('  id     first seen   outlets  wordings  status        claim')
     for e in rows:
         outs = len({s['outlet'] for s in e['sightings']})
@@ -164,6 +171,9 @@ def cmd_show(a):
     if e['source_found']:
         f = e['source_found']
         print(f"  source found {f['date']}: {f['source']}; wording {f['wording']}" + (f"; {f['note']}" if f.get('note') else ''))
+    for t in e.get('trace_steps', []):
+        beyond = '  (beyond the tool\'s one-step limit: the reader\'s own search)' if t['step'] > TRACE_LIMIT else ''
+        print(f"  step {t['step']} looked {t['date']}: {t['looked']} -> {'source found' if t['found'] else 'not found'}{beyond}")
     for n in e['reader_notes']:
         print(f"  note {n['date']}: {n['note']}")
     return 0
@@ -179,6 +189,29 @@ def cmd_source(a):
     e['status'] = 'source found'
     save_ledger(led, a.ledger)
     print(f"{e['id']}: source recorded ({a.source}; wording {a.wording}).")
+    return 0
+
+
+def cmd_trace(a):
+    """Record one step of looking for a source beyond the article: where, when, and whether it was there."""
+    led = load_ledger(a.ledger)
+    e = next((x for x in led['claims'] if x['id'] == a.id), None)
+    if not e:
+        print(f'No claim {a.id} in the ledger.')
+        return 0
+    steps = e.setdefault('trace_steps', [])
+    step = len(steps) + 1
+    steps.append({'step': step, 'date': date.today().isoformat(), 'looked': a.looked, 'url': a.url, 'found': a.found == 'yes', 'note': a.note})
+    if a.found == 'yes':
+        print(f"{e['id']}: step {step} recorded (source found). Record it with: python claim_ledger.py source {e['id']} --source ... --wording ...")
+    elif e['status'] == 'open':
+        e['status'] = 'not traced'
+        print(f"{e['id']}: step {step} recorded; no source found within {min(step, TRACE_LIMIT)} step(s) as of {date.today().isoformat()} (status: not traced).")
+    else:
+        print(f"{e['id']}: step {step} recorded (not found).")
+    if step > TRACE_LIMIT:
+        print(f"  Step {step} is beyond the tool's one-step working limit; it is kept as the reader's own search.")
+    save_ledger(led, a.ledger)
     return 0
 
 
@@ -209,11 +242,13 @@ def main(argv):
     p = sub.add_parser('source'); p.add_argument('id'); p.add_argument('--source', required=True)
     p.add_argument('--wording', choices=WORDING, required=True); p.add_argument('--note', default='')
     p = sub.add_parser('note'); p.add_argument('id'); p.add_argument('text')
+    p = sub.add_parser('trace'); p.add_argument('id'); p.add_argument('--looked', required=True)
+    p.add_argument('--found', choices=('yes', 'no'), required=True); p.add_argument('--url', default=''); p.add_argument('--note', default='')
     a = ap.parse_args(argv)
     if a.cmd in ('sort', 'add') and not Path(a.article).exists():
         print(f'No article at {a.article}.')
         return 0
-    return {'sort': cmd_sort, 'add': cmd_add, 'list': cmd_list, 'show': cmd_show, 'source': cmd_source, 'note': cmd_note}[a.cmd](a)
+    return {'sort': cmd_sort, 'add': cmd_add, 'list': cmd_list, 'show': cmd_show, 'source': cmd_source, 'note': cmd_note, 'trace': cmd_trace}[a.cmd](a)
 
 
 if __name__ == '__main__':

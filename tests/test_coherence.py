@@ -308,6 +308,22 @@ def test_forward_note_needs_a_tie_word_and_never_credits():
     assert not violations(a['forward'])
 
 
+def test_trace_records_the_search_not_the_claim_and_keeps_the_one_step_limit():
+    import tempfile, claim_ledger as cl
+    d = Path(tempfile.mkdtemp())
+    a, led = d / 'a.txt', d / 'ledger.json'
+    a.write_text('Head\nThe strikes peaked with 370 drones.\n', encoding='utf-8')
+    cl.main(['--ledger', str(led), 'add', str(a), '--outlet', 'One'])
+    cl.main(['--ledger', str(led), 'trace', 'L0001', '--looked', 'related article', '--found', 'no'])
+    e = json.loads(led.read_text(encoding='utf-8'))['claims'][0]
+    assert e['status'] == 'not traced' and e['group'] == 'none'               # the article's group never changes
+    cl.main(['--ledger', str(led), 'trace', 'L0001', '--looked', 'agency site', '--found', 'no'])
+    e = json.loads(led.read_text(encoding='utf-8'))['claims'][0]
+    assert [t['step'] for t in e['trace_steps']] == [1, 2] and cl.TRACE_LIMIT == 1
+    cl.main(['--ledger', str(led), 'source', 'L0001', '--source', 'agency bulletin', '--wording', 'matches'])
+    assert json.loads(led.read_text(encoding='utf-8'))['claims'][0]['status'] == 'source found'   # a later look can still find it
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
