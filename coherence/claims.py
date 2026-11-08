@@ -55,6 +55,7 @@ PERSONAL = {'he', 'she'}
 DEMONYM = re.compile(r'^[A-Z][a-z]+(?:ians|ans|ese|ists)$')
 SUBORD = re.compile(r'^(?:when|if|while|as|because|although|though|after|before|since|until|unless|whereas)\b', re.I)
 LEADERS = re.compile(r'^(?:and|but|so|yet|however|in addition|meanwhile|still|now|then|also)\b[\s,]*', re.I)
+CONTINUES = re.compile(r'^(by comparison|in comparison|by contrast|in contrast|compared with|compared to|similarly|likewise|also|in addition)\b', re.I)
 ABBREV = re.compile(r'\b(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St|Jr|Sr|Prof|Gen|Lt|Col|No|vs|U\.S|U\.K|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.')
 NAME_RUN = re.compile(r"^((?:[A-Z][\w’'\-]*)(?:\s+[A-Z][\w’'\-]*)*)")
 LINK = re.compile(r'\[([^\]]*)\]\([^)]*\)')
@@ -199,7 +200,9 @@ def sort_article(body):
     """Sort every sentence of an article body. Returns a list of dicts in reading order."""
     body = LINK.sub(r'\1', body)
     out, prev, before, n = [], None, None, 0
-    for pi, para in enumerate(_paragraphs(body)):
+    bp = 0                                            # article paragraphs only: page clutter does not separate sentences
+    for para in _paragraphs(body):
+        pi, content = bp, False
         if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
             continue
         if not _is_body(para):
@@ -207,8 +210,9 @@ def sort_article(body):
         for s in sentences(para):
             n += 1
             row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
-                   'credit_level': '', 'basis': '', 'nearby_source': ''}
+                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': ''}
             near = before if before and pi - before['paragraph'] <= 1 else None
+            kept = before
             before = None                                 # only the sentence directly before can serve a pronoun
             words_in_quotes = sum(len(q.split()) for q in re.findall(r'[“"]([^”"]*)[”"]?', s))
             if CLUTTER.search(s) or RUN_TOGETHER.search(s):
@@ -237,6 +241,11 @@ def sort_article(body):
                         row['basis'] = '"estimated": who made the estimate is not named'
                     if reach:
                         row['nearby_source'] = reach['credited_to']
+                    m = CONTINUES.match(plain.strip())
+                    if m and near:
+                        # middle option (reviewed Nov 8): not credited, but the reader is told why the two may be linked
+                        row['continuation'] = (f'no source in this sentence; it may continue what the sentence before credits to '
+                                               f'{near["credited_to"]} ("{m.group(1)}")')
                 else:
                     row['group'] = 'narration'
                 if row['group'] in ('identified', 'unidentified') and row['credited_to'] and not _bare(row['credited_to']):
@@ -246,8 +255,14 @@ def sort_article(body):
                     subj = SOURCE_SUBJECT.match(LEADERS.sub('', plain).strip()).group(0)
                     src = reach if reach else {'group': 'unidentified', 'credited_to': subj}
                     prev = before = {'group': src['group'], 'credited_to': src['credited_to'], 'paragraph': pi}
+            if row['group'] in ('clutter', 'question'):
+                before = kept                                 # menu lines and questions do not break adjacency
+            else:
+                content = True
             row['names'] = _subject_names(s)
             out.append(row)
+        if content:
+            bp += 1
     speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
     _resolve_personal(out, speakers)
     for r in out:

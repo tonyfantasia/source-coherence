@@ -283,6 +283,19 @@ def test_pronoun_takes_a_source_named_as_subject_and_chains_end_at_a_name():
     assert not any(violations(x['basis']) for x in r.values())
 
 
+def test_continuation_marker_notes_a_possible_link_without_crediting():
+    from coherence.claims import sort_article
+    r = {x['text'][:12]: x for x in sort_article(
+        'Sales reached 400 units, according to the Trade Board.\nBy comparison, sales in 2025 were 520 units.\n'
+        'That means sales fell 23%.\nIn addition, prices rose this year.')}
+    c = r['By compariso']
+    assert c['group'] == 'none' and c['credited_to'] == ''                     # never credited
+    assert c['continuation'] == 'no source in this sentence; it may continue what the sentence before credits to the Trade Board ("By comparison")'
+    assert r['That means s']['continuation'] == ''                             # no marker: no note
+    assert r['In addition,']['continuation'] == ''                             # sentence before credits no one
+    assert not violations(c['continuation'])
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
