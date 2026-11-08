@@ -59,7 +59,7 @@ CONTINUES = re.compile(r'^(by comparison|in comparison|by contrast|in contrast|c
 TIE = re.compile(r'\b(however|by comparison|in comparison|by contrast|in contrast|similarly|likewise|also|meanwhile|even so)\b', re.I)
 ABBREV = re.compile(r'\b(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St|Jr|Sr|Prof|Gen|Lt|Col|No|vs|U\.S|U\.K|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.')
 NAME_RUN = re.compile(r"^((?:[A-Z][\w’'\-]*)(?:\s+[A-Z][\w’'\-]*)*)")
-LINK = re.compile(r'\[([^\]]*)\]\([^)]*\)')
+LINK = re.compile(r'\[([^\]]*)\]\(([^)\s]*)\)')
 
 
 def sentences(paragraph):
@@ -199,11 +199,14 @@ def _strip_quotes(s):
 
 def sort_article(body):
     """Sort every sentence of an article body. Returns a list of dicts in reading order."""
+    raw = body
     body = LINK.sub(r'\1', body)
     out, prev, before, n = [], None, None, 0
     bp = 0                                            # article paragraphs only: page clutter does not separate sentences
-    for para in _paragraphs(body):
+    raw_paras = [p for p in raw.split('\n') if p.strip()]
+    for k, para in enumerate(_paragraphs(body)):
         pi, content = bp, False
+        para_links = LINK.findall(raw_paras[k]) if k < len(raw_paras) else []
         if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
             continue
         if not _is_body(para):
@@ -211,7 +214,8 @@ def sort_article(body):
         for s in sentences(para):
             n += 1
             row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
-                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': ''}
+                   'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': '',
+                   'links': [{'words': w, 'url': u} for w, u in para_links if w.strip() and w in s and u.startswith('http')]}
             near = before if before and pi - before['paragraph'] <= 1 else None
             kept = before
             before = None                                 # only the sentence directly before can serve a pronoun
@@ -267,6 +271,13 @@ def sort_article(body):
     speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
     _resolve_personal(out, speakers)
     _forward_notes(out)
+    for r in out:
+        if r['group'] in ('none', 'unidentified') and r['links']:
+            # linked note (reviewed Nov 8): a link is not a credit, but the reader is shown where it leads
+            ws = '; '.join(f'"{l["words"]}" links to {l["url"]}' for l in r['links'])
+            r['linked'] = f'no source named in this sentence; {ws}' if r['group'] == 'none' else ws
+        else:
+            r['linked'] = ''
     for r in out:
         r.pop('names', None)
     return out

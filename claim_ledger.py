@@ -97,6 +97,8 @@ def cmd_sort(a):
                 print(f"         {r['continuation']}")
             if r.get('forward'):
                 print(f"         {r['forward']}")
+            if r.get('linked'):
+                print(f"         {r['linked']}")
             elif r['nearby_source'] and not r['basis']:
                 print(f"         the sentence before credits {r['nearby_source']}")
     return 0
@@ -110,7 +112,7 @@ def cmd_add(a):
     for r in sort_article(body):
         if r['group'] not in LOGGED:
             continue
-        sighting = dict(meta, text=r['text'], group=r['group'], credited_to=r['credited_to'], signals=r['signals'])
+        sighting = dict(meta, text=r['text'], group=r['group'], credited_to=r['credited_to'], signals=r['signals'], links=r.get('links', []))
         best, hit = 0, None
         for e in led['claims']:
             x = max(SequenceMatcher(None, words(s['text']), words(r['text'])).ratio() for s in e['sightings'])
@@ -171,6 +173,8 @@ def cmd_show(a):
     if e['source_found']:
         f = e['source_found']
         print(f"  source found {f['date']}: {f['source']}; wording {f['wording']}" + (f"; {f['note']}" if f.get('note') else ''))
+    for l in {(l['words'], l['url']) for s in e['sightings'] for l in s.get('links', [])}:
+        print(f"  link in the article: \"{l[0]}\" -> {l[1]}")
     for t in e.get('trace_steps', []):
         beyond = '  (beyond the tool\'s one-step limit: the reader\'s own search)' if t['step'] > TRACE_LIMIT else ''
         print(f"  step {t['step']} looked {t['date']}: {t['looked']} -> {'source found' if t['found'] else 'not found'}{beyond}")

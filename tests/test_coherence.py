@@ -324,6 +324,19 @@ def test_trace_records_the_search_not_the_claim_and_keeps_the_one_step_limit():
     assert json.loads(led.read_text(encoding='utf-8'))['claims'][0]['status'] == 'source found'   # a later look can still find it
 
 
+def test_links_are_kept_per_sentence_and_shown_but_never_credited():
+    from coherence.claims import sort_article
+    body = ('At least [50 people were killed](https://example.org/toll) in the strike.\n'
+            'Officials said [the count](https://example.org/count) may rise. Roads stayed closed for two days.')
+    r = {x['text'][:10]: x for x in sort_article(body)}
+    a = r['At least 5']
+    assert a['text'] == 'At least 50 people were killed in the strike.'                  # link syntax removed from the text
+    assert a['group'] == 'none' and a['credited_to'] == ''                                # a link is not a credit
+    assert a['linked'] == 'no source named in this sentence; "50 people were killed" links to https://example.org/toll'
+    assert r['Officials ']['links'][0]['url'] == 'https://example.org/count'
+    assert r['Roads stay']['links'] == [] and r['Roads stay']['linked'] == ''             # same paragraph, no link of its own
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
