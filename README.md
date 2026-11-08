@@ -185,7 +185,7 @@ Not claims: narration (no signal and no source), quoted (the quote layer checks 
 
 **Working limit: one step** (set Nov 8 2026). The tool looks no more than one step beyond the article. The reasoning is the reviewer's hypothesis, recorded as such: the average reader does not follow more than one link to find more information. It is consistent with evidence that most shared news links are never clicked (Gabielkov et al., 2016). Steps beyond the limit can still be recorded, as the reader's own search. First case: Al Jazeera D14 (the Nov 3 drone and missile counts), not traced in the related Al Jazeera article on the Komyshuvakha strike.
 
-**Results.** Development (Al Jazeera, every sentence labeled by hand before the code was written): 31 of 31 claims logged, in the right group, with the right source. A perfect score on the article it was built against shows fit, not accuracy, so the other four development articles were checked by eye; that found and fixed pronoun speakers, coordinated verbs ("tested positive ... and told"), an inverted-credit misread, "claims by Trump", idioms and abbreviations.
+**Results.** Development (Al Jazeera, every sentence labeled by hand before the code was written, then reviewed in full by Anthony Fantasia on Nov 8 with no group changed): 31 of 31 claims logged, in the right group, with the right source. A perfect score on the article it was built against shows fit, not accuracy, so the other four development articles were checked by eye; that found and fixed pronoun speakers, coordinated verbs ("tested positive ... and told"), an inverted-credit misread, "claims by Trump", idioms and abbreviations.
 
 Held-out (BBC midterm results, labels reviewed before the code existed), scored once:
 
