@@ -64,7 +64,7 @@ def _cue_after(text):
     m = re.match(SPEECH + r'\s+' + NAME, t)
     if m and _named(m.group(1))[0]:
         return _named(m.group(1))
-    m = re.match(NAME + r'\s+' + ADV + SPEECH + r'\b', t)
+    m = re.match(r'(?:the\s+)?' + NAME + r'\s+' + ADV + SPEECH + r'\b', t)     # 'Rogers said', 'the Republican said'
     if m and _named(m.group(1))[0]:
         return _named(m.group(1))
     return None, None
