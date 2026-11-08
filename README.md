@@ -24,7 +24,7 @@ python demo.py                  # what a reader sees for a sample article
 
 ## Primary-source rule
 
-A passage is primary when it can be traced to a person, ideally with place, time and event. `Source.attribution_completeness()` reports how many of the four are known (0-4). Anything without a person is secondary or hearsay.
+A passage is primary when it can be traced to **a named person or an identifiable official body** (for example an agency's own published statement, with no named author), ideally with place, time and event. `Source.attribution_completeness()` reports how many of the four are known (0-4). A source is primary **only for what that person or body said**, not for the events it describes: an agency's account of an attack is the primary record of the agency's statement and remains a claim about the attack. Anything not traceable this way is secondary or hearsay. (Official bodies added Nov 8, 2026.)
 
 ## Quote kinds: attribution, not length
 
