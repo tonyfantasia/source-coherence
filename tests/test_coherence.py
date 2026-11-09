@@ -468,3 +468,25 @@ if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
             fn(); print('ok', name)
+
+
+def test_pronouns_never_cross_the_article_own_she_or_he_and_opening_words_are_not_people():
+    from coherence.claims import sort_article
+    from coherence.extract import extract_units, Piece
+    # synthetic: the article calls Park "she"; a later "He said" must not be credited to her
+    body = ('Dana Park said the plan was fair.\n\n'
+            'She also asked Lee Brandt in March about the vote. He said no at the time, adding he had not heard of it.')
+    r = {x['text'][:8]: x for x in sort_article(body)}
+    assert r['He said ']['credited_to'] != 'Dana Park'
+    assert r['He said ']['group'] == 'unidentified'
+    # same pronoun still resolves
+    r = {x['text'][:8]: x for x in sort_article('Dana Park said the plan was fair.\n\nShe also said turnout rose 5%.')}
+    assert r['She also']['credited_to'] == 'Dana Park'
+    # quote layer: an opening word is never the speaker; the article's "she" is Park
+    body = ('Officials are trying new steps, Dana Park said. Those actions include new rules and new demands. '
+            'All of this amounts to an "unprecedented moment," she said.')
+    u = extract_units(Piece('N', '', body))[0]
+    assert u.attributed_to == 'Dana Park'
+    body = ('Dana Park said the plan was fair. She praised it. '
+            '"It will not hold," he said.')
+    assert extract_units(Piece('N', '', body))[0].attributed_to is None

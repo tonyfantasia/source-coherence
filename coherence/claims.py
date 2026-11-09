@@ -453,9 +453,13 @@ def _resolve_personal(rows, speakers=()):
     credits elsewhere as a source. Otherwise the claim stays unidentified: no one is credited by guesswork."""
     known = {r['credited_to'].split()[-1] for r in rows if r['group'] == 'identified' and r['credited_to']}
     known |= {w.split()[-1] for w in speakers}
+    from .extract import pronoun_genders
+    genders = pronoun_genders([r['text'] for r in rows], known)
     for i, r in enumerate(rows):
         if r['group'] != 'pending':
             continue
+        pm = re.match(r'(she|he)\b', r['credited_to'].strip(), re.I)
+        pron = pm.group(1).lower() if pm else None
         who = None
         for j in range(i - 1, -1, -1):
             if r['paragraph'] - rows[j]['paragraph'] > 1:
@@ -464,6 +468,11 @@ def _resolve_personal(rows, speakers=()):
             if hits:
                 who, src = hits[-1], rows[j]['text']
                 break
+        if who and pron and genders.get(who.split()[-1], pron) != pron:
+            r.update(group='unidentified', credit_level='attributed',
+                     basis=f'"{r["credited_to"]}": the nearest named source, {who}, is called by another pronoun in this '
+                           f'article, so no one is credited')
+            continue
         if who:
             r.update(group='identified', credited_to=who, credit_level='inferred',
                      basis=f'"{r["credited_to"]}" taken as {who}, the subject of an earlier sentence: "{src[:80]}"')

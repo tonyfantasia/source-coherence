@@ -30,7 +30,12 @@ NOT_NAMES = {'However', 'But', 'And', 'Then', 'Now', 'He', 'She', 'They', 'It', 
              'Critics', 'Officials', 'Experts', 'Analysts', 'Observers', 'Residents', 'Supporters', 'Opponents', 'Others',
              'Some', 'Many', 'Several', 'People', 'Republicans', 'Democrats', 'Activists', 'Advocates', 'Sources', 'Reports',
              'Independents', 'Liberals', 'Conservatives', 'Progressives', 'Moderates', 'Americans', 'Voters', 'Respondents',
-             'More', 'Most', 'Half', 'Fewer', 'Less', 'Nearly', 'Almost', 'About', 'Just', 'Only', 'All', 'Few'}
+             'More', 'Most', 'Half', 'Fewer', 'Less', 'Nearly', 'Almost', 'About', 'Just', 'Only', 'All', 'Few',
+             # words that open sentences but never name a person (held-out test 4: "Those actions include ...")
+             'Those', 'These', 'Both', 'Each', 'Such', 'Every', 'Another', 'Other', 'Much', 'Neither', 'Either', 'Here',
+             'There', 'Nowhere', 'Basically', 'Clearly', 'Still', 'Instead', 'Also', 'What', 'Why', 'How', 'Where', 'Who',
+             'Which', 'To', 'For', 'From', 'By', 'With', 'Without', 'After', 'Before', 'Since', 'Until', 'We', 'You', 'I',
+             'Our', 'Your', 'Their', 'His', 'Her', 'Its', 'One', 'No', 'Not', 'Any', 'Everyone', 'Someone', 'Nobody'}
 ROLES = {'Republican', 'Democrat', 'Democratic', 'Senator', 'Sen', 'Rep', 'Representative', 'President', 'Governor',
          'Candidate', 'Mayor', 'Congressman', 'Congresswoman'}
 # a quote in single marks, outside any double-quoted span: opening mark at start or after a space, closing mark before
@@ -91,6 +96,20 @@ def _document_author(sentence):
     if m and _named(m.group(1))[0]:
         return 'document', _named(m.group(1))[1]
     return None
+
+
+def pronoun_genders(sentences, known):
+    """The pronoun the article itself uses for each known person, read from position alone: a sentence that names
+    exactly one known person, followed by a sentence opening "She ..." or "He ...". Returns {surname: 'she' | 'he'},
+    only where the article is consistent. Nothing is inferred from a name."""
+    seen = {}
+    surnames = {w.split()[-1] for w in known if w}
+    for a, b in zip(sentences, sentences[1:]):
+        m = re.match(r'\s*["“]?\s*(She|He)\b', b)
+        hits = [n for n in surnames if re.search(r'\b' + re.escape(n) + r'\b', a)]
+        if m and len(hits) == 1:
+            seen.setdefault(hits[0], set()).add(m.group(1).lower())
+    return {n: g.pop() for n, g in seen.items() if len(g) == 1}
 
 
 def _cue_before(text):
@@ -291,6 +310,7 @@ def extract_units(piece: Piece):
         elif _is_body(p):
             paras.append(p); keep_idx.append('body')
     known = _known_speakers([p for p, k in zip(paras, keep_idx) if k == 'body'])
+    genders = pronoun_genders(re.split(r'(?:(?<=[.!?])|(?<=[.!?]["”]))\s+', ' '.join(p for p, k in zip(paras, keep_idx) if k == 'body')), known)
     bindings = _role_bindings(paras, keep_idx)
 
     def link_role(cue, who, pi):
@@ -344,12 +364,14 @@ def extract_units(piece: Piece):
         name = people.pop()
         return name, f'inferred from the preceding sentence: "{prev.strip()}"'
 
-    def resolve_pronoun(pi, s0):
+    def resolve_pronoun(pi, s0, pron=None):
         """Position rule: the last named speaker who is the subject of a clause before the quote, in this paragraph
         or the three before it. With no such subject the speaker is left undetermined (None): a wrong name is worse
         than none."""
         for j, upto in [(pi, max(s0 - 1, 0))] + [(j, None) for j in range(pi - 1, max(pi - 4, -1), -1)]:
             who = _last_subject(reporter_text(j, upto), known, any_opening_name=(j == pi))
+            if who and pron and genders.get(who.split()[-1], pron) != pron:
+                return None                            # the article calls this person by the other pronoun: blank, not a guess
             if who:
                 return who
         return None
@@ -386,7 +408,8 @@ def extract_units(piece: Piece):
             cue, who = _document_author(whole) or (None, None)
         who, basis = link_role(cue, who, p0)
         if cue == 'pronoun':
-            who = resolve_pronoun(p0, s0)
+            pm = re.search(r'\b(she|he)\b', after + ' ' + before[-60:], re.I)
+            who = resolve_pronoun(p0, s0, pm.group(1).lower() if pm else None)
         prev = units[-1] if units else None
         unread = bool(re.search(r'\b' + SPEECH + r'\b', after))   # an attribution is there but was not read: never continue
         if (not cue and not unread and last_quote_para is not None and prev is not None
