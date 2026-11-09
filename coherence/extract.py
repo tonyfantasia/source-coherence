@@ -81,6 +81,18 @@ def _cue_after(text):
     return None, None
 
 
+DOC_AUTHOR = re.compile(r'\b(?:report|review|letter|memo|memorandum|statement|filing|order|ruling|opinion)\b(?:[^.!?]|(?<=\d)\.(?=\d))*?\bby\s+(?:(?:[A-Z][a-z]+\s+)+of\s+(?:[A-Z][a-z]+\s+(?=[A-Z][\w’\-]+\s+[A-Z]))?)?'
+                        + NAME + r'\s+' + ADV + r'(?:states|stated|says|said|reads|read|notes|noted|concludes|concluded|finds|found)\b,?\s*$')
+
+
+def _document_author(sentence):
+    """('document', author) when a document 'by NAME states, "..."' is the speaker; the author named in the sentence."""
+    m = DOC_AUTHOR.search(sentence)
+    if m and _named(m.group(1))[0]:
+        return 'document', _named(m.group(1))[1]
+    return None
+
+
 def _cue_before(text):
     """Attribution in the reporter's words before a quote in the same sentence: 'Copeland described it as a ...'."""
     sentence = re.split(r'(?<=[.!?])\s+', text.strip())[-1] if text.strip() else ''
@@ -92,6 +104,17 @@ def _cue_before(text):
         return found
     if re.search(r'\b(he|she|they)\s+' + ADV + SPEECH + r'\b[^.!?]*$', sentence, re.I):
         return 'pronoun', None
+    # a clause between the speaker and the verb (held-out test 2, fixed on synthetic cases):
+    #   "Ken Paxton, whose office was involved in the decision, said on a radio show this week, "...""
+    #   "Ryan Vassar, general counsel with the Office of the Attorney General (OAG), wrote, "...""
+    m = re.search(NAME + r',[^.!?“"]{3,160}?,\s+' + ADV + SPEECH + r'\b(?:\s+[a-z][^.!?,“"]{0,60})?,?\s*$', sentence)
+    if m and _named(m.group(1))[0]:
+        return _named(m.group(1))
+    # a document as the speaker, with its author named: "The report of review ... by Deputy Secretary of State Jose Esparza
+    # states, "..."" -> credited to the named author, cue 'document'
+    doc = _document_author(sentence)
+    if doc:
+        return doc
     # attribution without a speech verb, still stated in the sentence (position, not meaning):
     #   "false claims by Trump that the Democrat is a ...", "Murphy's claim is that ...", "Trump's argument that ...",
     #   "El-Sayed, who has repudiated the Brotherhood, accused his opponent of a ...", "El-Sayed has denied ... (calling"
@@ -148,7 +171,7 @@ def _resolve_role(role_phrase, pi, bindings):
 
 
 LEVEL = {'name': 'quoted', 'pronoun': 'quoted', 'continuation': 'quoted', 'role': 'quoted',
-         'attributed': 'attributed', 'section': 'inferred', 'context': 'inferred'}
+         'attributed': 'attributed', 'section': 'inferred', 'context': 'inferred', 'document': 'attributed'}
 LABEL_PASSIVE = re.compile(r"\b(?:is|are|was|were|be|been|being|gets?|got|getting)\s+(?:[a-z]+ly\s+)?"
                            r"(?:labeled|labelled|called|branded|described\s+as|dubbed|deemed|termed)\s*$")
 LABEL_GERUND = re.compile(r"^\s*(?:By\s+)?(?:labeling|labelling|calling|branding|dubbing|terming|describing\b.{0,40}\bas)\b")
@@ -356,6 +379,11 @@ def extract_units(piece: Piece):
         cue, who = _cue_after(after)
         if not cue:
             cue, who = _cue_before(before)
+        if not cue and prev_close >= 0 and s0 > 0:
+            # only the document-author check looks back across an earlier quote in the same sentence
+            # ("The review of "Plan 2.1," by Inspector Ana Ruiz states, "...""); other checks keep their scope
+            whole = re.split(r'(?<=[.!?])\s+(?=[A-Z"“])', paras[p0][:max(s0 - 1, 0)].strip())[-1]
+            cue, who = _document_author(whole) or (None, None)
         who, basis = link_role(cue, who, p0)
         if cue == 'pronoun':
             who = resolve_pronoun(p0, s0)

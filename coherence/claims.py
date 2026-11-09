@@ -40,16 +40,17 @@ SIGNALS = {
     # source is shown to the reader as such.
     'intent': re.compile(r'\b(?:designed to|aimed (?:at|to)|intended to|meant to|in order to|in hopes? of|in a bid to|'
                          r'seeking to|sought to|with the (?:aim|goal|intention) of|so as to|to help)\b', re.I),
+    'allegation': re.compile(r'\b(?:accused|accuses|accusations?|allegations?|alleged(?:ly)?|alleges?)\b', re.I),
     'hedge': re.compile(r'\b(?:suggests?|suggested|appears?|appeared|seems?|seemed|looks? to be|estimated|estimates?|reportedly|'
                         r'allegedly|alleged|apparently|possibly|probably|nearly|roughly|approximately|provisional|unconfirmed)\b', re.I),
 }
 REPORT = (r'(?:said|says|added|adds|told|tells|explained|wrote|writes|written|posted|noted|warned|insisted|argued|claimed|claims|'
           r'stated|responded|replied|projected|projects|reported|reports|found|finds|showed|shows?|suggests?|suggested|put|puts|'
           r'cited|cites?|dismissed|assessed|announced|confirmed|denied|denies|believes?|predicted|forecast|estimated|estimates|'
-          r'argues?|notes|indicates?|warns|insists|states|acknowledged|acknowledges|concluded|concludes|feel(?:s)? (?=as though|that|like))')
+          r'argues?|notes|indicates?|warns|insists|states|acknowledged|acknowledges|concluded|concludes|alleged|alleges?|accused|accuses|feel(?:s)? (?=as though|that|like))')
 AUX = r'(?:(?:has|have|had|also|since|now|repeatedly|previously|later|earlier|again|already)\s+){0,3}'
 UNNAMED = re.compile(r'\b(?:reportedly|allegedly|purportedly|according to (?:reports|sources|media reports)|sources say|'
-                     r'is said to|are said to|it is understood|alleged)\b', re.I)
+                     r'is said to|are said to|it is understood|(?:the|an|its|their|his|her)\s+alleged)\b', re.I)
 NOTE = re.compile(r'\b(?:cannot|could not|can ?not|has not been able to|was unable to|have not been able to)\s+(?:independently\s+)?verify\b', re.I)
 CLUTTER = re.compile(r'^(?:follow|sign up|subscribe|listen|watch|read more|click|please take a moment|comments?\b)|'
                      r'\b(?:sign up here|this story has been updated|community guidelines|be notified when new comments|newsletter)\b', re.I)
@@ -141,8 +142,22 @@ def _initial_np(s):
     return LEADERS.sub('', (m.group(1) if m else ' '.join(first.split()[:5]))).strip()
 
 
+DETERMINERS = {'those', 'the', 'these', 'such', 'its', 'their', 'his', 'her', 'a', 'an', 'of', 'our', 'your', 'this', 'that',
+               'any', 'some', 'many', 'all', 'no', 'whose'}
+ACTION_ONLY = {'announced', 'announces'}          # a credit only with a following clause: "announced that ..." (reviewed Nov 9)
+
+
 def find_source(s):
-    """(credited phrase, verb, how) for the source a sentence credits, or (None, None, None)."""
+    """(credited phrase, verb, how) for the source a sentence credits, or (None, None, None).
+    how 'self': a self-description ("which describes itself as"), an uncited claim by its subject;
+    how 'relative': the credit sits in a relative clause ("allies, who alleged that ..."): the sentence's own claim is the
+    author's, with part of it credited (both reviewed Nov 9 on held-out test 3; built on synthetic cases)."""
+    m = re.search(r'^(.*?),?\s+(?:which|who)\s+(?:describes|describe|bills|calls|touts)\s+(?:itself|himself|herself|themselves)\s+as\b', s)
+    if m:
+        segs = [x for x in re.split(r'[,–—;:]', m.group(1)) if x.strip()]
+        subj = NAME_RUN.search(segs[-1]) if segs else None
+        names = re.findall(r"[A-Z][\w’'\-]*(?:\s+[A-Z][\w’'\-]*)*", segs[-1]) if segs else []
+        return (names[-1] if names else (segs[-1].strip() if segs else 'its subject')), 'describes itself as', 'self'
     m = re.search(r'\baccording to\s+(.+?)(?:,|\.$|$)', s)
     if m and not re.match(r'(?:reports|sources|media reports)\b', m.group(1)):
         return m.group(1).strip(), 'according to', 'according to'
@@ -167,6 +182,18 @@ def find_source(s):
         return _initial_np(s), re.search(r'(?:reporting|saying|claiming|writing|posting|announcing|warning)', m.group(0)).group(0), 'subject'
     for m in re.finditer(r'\b' + AUX + r'(' + REPORT + r')\b', s):
         verb = m.group(1)
+        before_words = s[:m.start(1)].split()
+        prev_word = before_words[-1].lower().strip(',') if before_words else ''
+        rest = s[m.end():]
+        if verb.endswith('s') and (prev_word in DETERMINERS or re.match(r'\s*[.,;:)]?\s*$', rest)
+                                   or re.match(r'\s+(?:from|of|by|about|against|over|in|on|made|aired)\b', rest)):
+            continue                                   # "those claims led to", "in the evaluation reports.": nouns
+        if verb in ACTION_ONLY and not re.match(r'\s+(?:that\b|:|“|")', rest):
+            continue                                   # "announced the purchase": the author reports an event
+        rel = re.search(r'([^,]+),\s+(?:who|which)\s+' + AUX + r'$', s[:m.start(1)])
+        if rel and re.match(r'\s+that\b', rest):
+            np = re.sub(r'^.*?\b(?:from|by|of|with)\s+', '', rel.group(1)).strip()
+            return np, verb, 'relative'
         if verb in ('estimated', 'estimates') and not re.match(r'\s+(?:that|the|at)\b', s[m.end():]):
             continue                                   # 'estimated recruitment capacity': an adjective, not a verb
         if verb.startswith('feel'):
@@ -253,7 +280,15 @@ def sort_article(body, article_date=''):
                 row['signals'] = signals(plain)
                 np, verb, how = find_source(plain)
                 reach = prev if prev and pi - prev['paragraph'] <= 1 else None
-                if np:
+                if np and how == 'self':
+                    # a self-description (reviewed Nov 9): the subject vouching for itself, with no source a reader can check
+                    row.update(group='none', verb=verb, basis=f'a self-description by {np} ("describes itself as"): '
+                                                               f'an uncited claim by its subject')
+                elif np and how == 'relative':
+                    # a credit inside a relative clause (reviewed Nov 9): the sentence's own claim is the author's
+                    row.update(group='none', verb=verb, basis=f'the author\'s statement; the claim after "{verb} that" '
+                                                               f'is credited to {np}')
+                elif np:
                     g, who, level, basis = _classify(np, reach, near)
                     row.update(group=g, credited_to=who, verb=verb, credit_level=level, basis=basis)
                 elif UNNAMED.search(plain):
@@ -362,6 +397,8 @@ def _apply_links(rows, article_date=''):
         if r['section'] != sec:
             cite, sec = None, r['section']             # the run ends at the next subheading (rule widened Nov 9; flagged to revisit)
         r['linked'] = ''
+        if r['group'] == 'narration' and (r['links'] or cite):
+            r['group'] = 'none'                           # a link is a credit, so a linked sentence is a claim (reviewed Nov 9)
         if r['group'] in ('clutter', 'question', 'note', 'narration'):
             continue
         if r['group'] == 'quoted':

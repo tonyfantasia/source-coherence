@@ -420,6 +420,44 @@ def test_he_said_after_according_to_takes_the_credited_person():
     assert extract_units(Piece('N', '', body))[0].attributed_to is None       # no one named: still left blank
 
 
+def test_speaker_separated_by_a_clause_and_a_document_with_a_named_author():
+    body = ('Mayor Dana Park, whose office ran the audit, said on a call last week, "The counts were clean."\n'
+            'Lee Brandt, counsel with the County Board (CB), wrote, "We found no errors."\n'
+            'The final review of the plan by Deputy Director Sam Ortiz states, "The plan meets every standard."\n'            'The review of "Plan 2.1," by Inspector Ana Ruiz states, "Version 2.1 fails two checks."\n'            'The order by Director of Elections Kim Vo states, "The count stands."\n'
+            'The plan, which critics opposed, was adopted, "a quiet win."')
+    u = {x.text[:10]: x for x in extract_units(Piece('N', '', body))}
+    assert u['The counts'].attributed_to.endswith('Dana Park')
+    assert u['We found n'].attributed_to == 'Lee Brandt'
+    d = u['The plan m']
+    assert d.attributed_to.endswith('Sam Ortiz') and d.credit_level == 'attributed'     # the document's author, credited
+    assert u['a quiet wi'].attributed_to is None                                       # no speech verb: no credit
+    assert u['Version 2.'].attributed_to.endswith('Ana Ruiz')                          # a version number does not end the sentence
+    assert u['The count '].attributed_to == 'Kim Vo'                                   # a title with "of" before the name stays out of it
+
+
+def test_held_out_fixes_actions_self_descriptions_relative_credits_nouns_and_linked_narration():
+    from coherence.claims import sort_article
+    body = ('On Thursday Acme announced the purchase of Zenith for $5 million. Acme announced that the deal closed.\n'
+            'Dana Park founded Orbit, which describes itself as the largest maker of kiosks.\n'
+            'Zenith spent years fending off claims from rivals, who alleged that its scanners failed.\n'
+            'The fallout from those claims led to lawsuits. Most concerns sat in the evaluation reports.\n'
+            'The county audit found the alleged errors were small. The company alleged that rivals lied.\n'
+            'Ballots were [counted by hand](https://example.org/count) on Monday. The tally was then sealed.')
+    r = {x['text'][:14]: x for x in sort_article(body)}
+    assert r['On Thursday Ac']['group'] == 'none' and r['On Thursday Ac']['credited_to'] == ''   # an announced event, not a credit
+    assert r['Acme announced']['group'] == 'identified'                         # "announced that ..." passes on a claim
+    o = r['Dana Park foun']
+    assert o['group'] == 'none' and 'self-description by Orbit' in o['basis']
+    z = r['Zenith spent y']
+    assert z['group'] == 'none' and 'credited to rivals' in z['basis']
+    assert r['The fallout fr']['credited_to'] == ''                             # "claims" here is a noun
+    assert r['Most concerns ']['credited_to'] == ''                             # and so is "reports"
+    assert r['The company al']['verb'] == 'alleged'                             # "alleged" as a verb is a credit, not "allegedly"
+    assert r['Ballots were c']['credit_level'] == 'linked'                      # a linked sentence counts even without a signal
+    assert r['The tally was ']['credit_level'] == 'linked (inferred)'
+    assert not any(violations(x['basis']) for x in r.values())
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
