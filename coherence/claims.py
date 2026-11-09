@@ -63,6 +63,8 @@ SUBORD = re.compile(r'^(?:when|if|while|as|because|although|though|after|before|
 LEADERS = re.compile(r'^(?:and|but|so|yet|however|in addition|meanwhile|still|now|then|also)\b[\s,]*', re.I)
 CONTINUES = re.compile(r'^(by comparison|in comparison|by contrast|in contrast|compared with|compared to|similarly|likewise|also|in addition)\b', re.I)
 TIE = re.compile(r'\b(however|by comparison|in comparison|by contrast|in contrast|similarly|likewise|also|meanwhile|even so)\b', re.I)
+RESPONDENTS = re.compile(r'\b(?:half|a third|a quarter|two-thirds|three-quarters|a majority|most|\d+%|\w+ in (?:10|ten))'
+                         r'(?:\s+of\s+[\w\-]+)?\s+said\b', re.I)
 ABBREV = re.compile(r'\b(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St|Jr|Sr|Prof|Gen|Lt|Col|No|vs|U\.S|U\.K|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.')
 NAME_RUN = re.compile(r"^((?:[A-Z][\w’'\-]*)(?:\s+[A-Z][\w’'\-]*)*)")
 LINK = re.compile(r'\[([^\]]*)\]\(([^)\s]*)\)')
@@ -274,6 +276,13 @@ def sort_article(body, article_date=''):
                                                f'{near["credited_to"]} ("{m.group(1)}")')
                 else:
                     row['group'] = 'narration'
+                m = RESPONDENTS.search(plain)
+                if m and near and near['group'] == 'identified' and row['group'] in ('unidentified', 'none'):
+                    # respondents' figures (reviewed Nov 9): directly after a sentence crediting a named source's account
+                    # of a survey, they continue that account
+                    row.update(group='identified', credited_to=near['credited_to'], credit_level='inferred',
+                               basis=f'respondents\' figures ("{m.group(0)}") directly after a sentence crediting '
+                                     f'{near["credited_to"]}; taken as continuing that account')
                 if row['group'] in ('identified', 'unidentified') and row['credited_to'] and not _bare(row['credited_to']):
                     prev = before = row
                 elif SOURCE_SUBJECT.match(LEADERS.sub('', plain).strip()):

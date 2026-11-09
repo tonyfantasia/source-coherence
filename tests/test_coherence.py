@@ -401,6 +401,16 @@ def test_link_run_crosses_paragraphs_but_ends_at_a_subheading():
     assert r['Prices ros']['credit_level'] == ''                                # a subheading does
 
 
+def test_respondents_figures_continue_the_named_account_before_them():
+    from coherence.claims import sort_article
+    r = {x['text'][:10]: x for x in sort_article(
+        'Dana Park, who runs the City Poll, notes that turnout interest was high.\nWhile half of renters said they would vote, few owners did.\n'
+        'Exit polling showed a shift.\nMore than eight in 10 said prices rose.')}
+    a = r['While half']
+    assert a['group'] == 'identified' and a['credited_to'] == 'Dana Park' and a['credit_level'] == 'inferred'
+    assert r['More than ']['credited_to'] != 'Dana Park'                       # after an unnamed source: not linked
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
