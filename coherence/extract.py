@@ -281,7 +281,7 @@ def extract_units(piece: Piece):
         add(m.group(1), who, 'name' if who else None, 'headline', 'full', None, 1)
         last_speaker = who or last_speaker
 
-    all_paras = _paragraphs(piece.body or '')
+    all_paras = _paragraphs(re.sub(r'\[([^\]]*)\]\([^)\s]*\)', r'\1', piece.body or ''))   # link markup is not part of the words
     paras, keep_idx = [], []
     for p in all_paras:
         if _is_subheading(p):

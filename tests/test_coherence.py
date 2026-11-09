@@ -458,6 +458,12 @@ def test_held_out_fixes_actions_self_descriptions_relative_credits_nouns_and_lin
     assert not any(violations(x['basis']) for x in r.values())
 
 
+def test_link_markup_inside_a_quote_is_not_part_of_the_words():
+    body = 'Park made claims of "[rampant](https://example.org/x)" fraud, critics said.\n"We counted [every ballot](https://example.org/y) twice," Park said.'
+    u = [x.text for x in extract_units(Piece('N', '', body))]
+    assert 'rampant' in u and any(x.startswith('We counted every ballot twice') for x in u)
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):
