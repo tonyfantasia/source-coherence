@@ -324,17 +324,21 @@ def test_trace_records_the_search_not_the_claim_and_keeps_the_one_step_limit():
     assert json.loads(led.read_text(encoding='utf-8'))['claims'][0]['status'] == 'source found'   # a later look can still find it
 
 
-def test_links_are_kept_per_sentence_and_shown_but_never_credited():
+def test_link_is_the_authors_citation_for_its_sentence_and_the_unsourced_ones_after_it_in_its_paragraph():
     from coherence.claims import sort_article
-    body = ('At least [50 people were killed](https://example.org/toll) in the strike.\n'
-            'Officials said [the count](https://example.org/count) may rise. Roads stayed closed for two days.')
+    body = ('At least [50 people were killed](https://example.org/toll) in the strike. Roads stayed closed for two days.\n'
+            'Officials said 3 more died. Power was cut to 400 homes.\n'
+            'Prices rose 5% in [the region](https://example.org/prices). Mayor Dana Park said wages rose 2%. Rents climbed 4%.')
     r = {x['text'][:10]: x for x in sort_article(body)}
     a = r['At least 5']
     assert a['text'] == 'At least 50 people were killed in the strike.'                  # link syntax removed from the text
-    assert a['group'] == 'none' and a['credited_to'] == ''                                # a link is not a credit
-    assert a['linked'] == 'no source named in this sentence; "50 people were killed" links to https://example.org/toll'
-    assert r['Officials ']['links'][0]['url'] == 'https://example.org/count'
-    assert r['Roads stay']['links'] == [] and r['Roads stay']['linked'] == ''             # same paragraph, no link of its own
+    assert a['group'] == 'identified' and a['credit_level'] == 'linked'
+    assert a['linked'] == 'the author cites https://example.org/toll by link ("50 people were killed")'
+    b = r['Roads stay']
+    assert b['group'] == 'identified' and b['credit_level'] == 'linked (inferred)'       # same paragraph, no source of its own
+    assert r['Power was ']['credit_level'] != 'linked (inferred)'                        # next paragraph: the run has ended
+    assert r['Rents clim']['credit_level'] == ''                                        # a named source in between ends the run
+    assert not any(violations(x['linked']) for x in r.values())
 
 
 def test_intent_claims_without_a_source_are_shown_as_such():
