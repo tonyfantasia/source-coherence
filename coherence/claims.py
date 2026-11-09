@@ -217,6 +217,7 @@ def sort_article(body, article_date=''):
     body = LINK.sub(r'\1', body)
     out, prev, before, n = [], None, None, 0
     bp = 0                                            # article paragraphs only: page clutter does not separate sentences
+    sec = 0                                           # sections: a subheading starts a new one
     raw_paras = [p for p in raw.split('\n') if p.strip()]
     for k, para in enumerate(_paragraphs(body)):
         pi, content = bp, False
@@ -224,10 +225,13 @@ def sort_article(body, article_date=''):
         if para.startswith(('* ', '|', '#')) or re.match(r'^\d+\.\s', para):
             continue
         if not _is_body(para) and not (len(para.split()) > 12 and re.search(r'[.!?]["”’]?\s+[A-Z]', para)):
+            raw_p = raw_paras[k] if k < len(raw_paras) else para
+            if _is_heading(para, raw_p):
+                sec += 1
             continue
         for s in sentences(para):
             n += 1
-            row = {'sid': f'S{n:02d}', 'paragraph': pi, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
+            row = {'sid': f'S{n:02d}', 'paragraph': pi, 'section': sec, 'text': s, 'signals': [], 'group': '', 'credited_to': '', 'verb': '',
                    'credit_level': '', 'basis': '', 'nearby_source': '', 'continuation': '', 'forward': '', 'intent': '',
                    'links': [{'words': w, 'url': u} for w, u in para_links if w.strip() and w in s and u.startswith('http')]}
             near = before if before and pi - before['paragraph'] <= 1 else None
@@ -277,6 +281,8 @@ def sort_article(body, article_date=''):
                     subj = SOURCE_SUBJECT.match(LEADERS.sub('', plain).strip()).group(0)
                     src = reach if reach else {'group': 'unidentified', 'credited_to': subj}
                     prev = before = {'group': src['group'], 'credited_to': src['credited_to'], 'paragraph': pi}
+            if row['group'] == 'clutter' and _is_heading(s, s):
+                sec += 1                                      # a title glued onto a paragraph still ends the section
             if row['group'] in ('clutter', 'question'):
                 before = kept                                 # menu lines and questions do not break adjacency
             else:
@@ -292,6 +298,20 @@ def sort_article(body, article_date=''):
     for r in out:
         r.pop('names', None)
     return out
+
+
+NOT_HEADINGS = re.compile(r'^(?:advertisement|sponsor(?:ed)? (?:message|content)|recommended stories|related|read more|share|save|'
+                          r'listen.*|play video|now playing|next|elections|list of \d+ items|end of list)$', re.I)
+
+
+def _is_heading(text, raw):
+    """A subheading: a short line with no closing punctuation that is not a link line or page furniture."""
+    t = text.strip()
+    if not t or len(t.split()) > 10 or re.search(r'[.!?"”’)\]:]$', t) or NOT_HEADINGS.match(t):
+        return False
+    if re.match(r'^\s*\[', raw) or re.search(r'\d{1,2}:\d\d', t) or not re.search(r'[A-Za-z]{3}', t):
+        return False
+    return True
 
 
 def _short(url):
@@ -322,15 +342,16 @@ def _date_note(url, article_date):
 
 def _apply_links(rows, article_date=''):
     """Linked citation (rule set Nov 9 2026 by Anthony Fantasia). A link in the author's sentence is taken as the author's
-    intended citation for that sentence, and for the sentences after it in the same paragraph that have no source of their
-    own. The run stops at a sentence that credits someone else, at a quotation, or at the end of the paragraph.
+    intended citation for that sentence, and for the sentences after it in the same section that have no source of their
+    own. The run stops at a sentence that credits someone else, at a quotation, or at the next subheading (widened from
+    the paragraph on Nov 9 2026 by the reviewer's reading of NPR N16-N19; flagged as a point to revisit).
     Group: identified (the linked article is findable). Credit level: 'linked', or 'linked (inferred)' for the sentences
     after it, so the reader can tell a link from a named source. What the linked article itself rests on is a separate,
     one-step finding."""
-    cite, para = None, None
+    cite, sec = None, None
     for r in rows:
-        if r['paragraph'] != para:
-            cite, para = None, r['paragraph']
+        if r['section'] != sec:
+            cite, sec = None, r['section']             # the run ends at the next subheading (rule widened Nov 9; flagged to revisit)
         r['linked'] = ''
         if r['group'] in ('clutter', 'question', 'note', 'narration'):
             continue
@@ -350,7 +371,7 @@ def _apply_links(rows, article_date=''):
             cite = l
         elif r['group'] == 'none' and cite:
             r.update(group='identified', credited_to=_short(cite['url']), credit_level='linked (inferred)', link_url=cite['url'])
-            r['linked'] = (f'no source in this sentence; it follows a sentence in the same paragraph that cites {cite["url"]} '
+            r['linked'] = (f'no source in this sentence; it follows a sentence in the same section that cites {cite["url"]} '
                            f'by link ("{cite["words"]}")' + _date_note(cite['url'], article_date))
             r['basis'] = r['linked']
         elif r['group'] in ('identified', 'unidentified'):

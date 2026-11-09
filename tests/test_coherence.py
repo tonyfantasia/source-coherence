@@ -336,7 +336,7 @@ def test_link_is_the_authors_citation_for_its_sentence_and_the_unsourced_ones_af
     assert a['linked'] == 'the author cites https://example.org/toll by link ("50 people were killed")'
     b = r['Roads stay']
     assert b['group'] == 'identified' and b['credit_level'] == 'linked (inferred)'       # same paragraph, no source of its own
-    assert r['Power was ']['credit_level'] != 'linked (inferred)'                        # next paragraph: the run has ended
+    assert r['Power was ']['credit_level'] != 'linked (inferred)'                        # "Officials said" in between ended the run
     assert r['Rents clim']['credit_level'] == ''                                        # a named source in between ends the run
     assert not any(violations(x['linked']) for x in r.values())
 
@@ -384,6 +384,21 @@ def test_link_date_is_shown_and_an_earlier_link_is_marked():
     assert r['linked'].endswith('; linked article dated 2026-10-16, before this article (2026-11-08)')
     r = sort_article('Turnout rose 5% in [the city](https://example.org/turnout).', '2026-11-08')[0]
     assert 'dated' not in r['linked']                                           # no date in the address: nothing claimed
+
+
+def test_link_run_crosses_paragraphs_but_ends_at_a_subheading():
+    from coherence.claims import sort_article
+    body = ('Turnout rose 5% in [the city](https://example.org/turnout).\n'
+            '[Elections](https://example.org/elections)\n'
+            'Young voters made up 11% of the total.\n'
+            'Sponsor Message\n'
+            'Rural turnout fell 3%.\n'
+            'What the results mean\n'
+            'Prices rose 4% this year.')
+    r = {x['text'][:10]: x for x in sort_article(body)}
+    assert r['Young vote']['credit_level'] == 'linked (inferred)'              # a related-link line does not end the section
+    assert r['Rural turn']['credit_level'] == 'linked (inferred)'              # nor does a sponsor line
+    assert r['Prices ros']['credit_level'] == ''                                # a subheading does
 
 
 if __name__ == '__main__':
