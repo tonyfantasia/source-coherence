@@ -211,7 +211,7 @@ def _strip_quotes(s):
     return re.sub(r'[“"][^”"]*[”"]', ' ', s)
 
 
-def sort_article(body):
+def sort_article(body, article_date=''):
     """Sort every sentence of an article body. Returns a list of dicts in reading order."""
     raw = body
     body = LINK.sub(r'\1', body)
@@ -288,7 +288,7 @@ def sort_article(body):
     speakers = {u.attributed_to for u in extract_units(Piece('claims', '', body)) if u.attributed_to}
     _resolve_personal(out, speakers)
     _forward_notes(out)
-    _apply_links(out)
+    _apply_links(out, article_date)
     for r in out:
         r.pop('names', None)
     return out
@@ -302,7 +302,25 @@ def _short(url):
     return m.group(1) + ('/…/' + slug[-1] if slug else '')
 
 
-def _apply_links(rows):
+LINK_DATE = re.compile(r'/((?:19|20)\d\d)/(\d{1,2})/(\d{1,2})/')
+
+
+def link_date(url):
+    """The date many outlets put in their web addresses (/2026/10/16/ or /2026/11/6/), as YYYY-MM-DD, or ''."""
+    m = LINK_DATE.search(url)
+    return f'{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}' if m else ''
+
+
+def _date_note(url, article_date):
+    d = link_date(url)
+    if not d:
+        return ''
+    if article_date and d < article_date:
+        return f'; linked article dated {d}, before this article ({article_date})'
+    return f'; linked article dated {d}'
+
+
+def _apply_links(rows, article_date=''):
     """Linked citation (rule set Nov 9 2026 by Anthony Fantasia). A link in the author's sentence is taken as the author's
     intended citation for that sentence, and for the sentences after it in the same paragraph that have no source of their
     own. The run stops at a sentence that credits someone else, at a quotation, or at the end of the paragraph.
@@ -324,15 +342,16 @@ def _apply_links(rows):
             if r['group'] in ('none', 'unidentified'):
                 own = r['credited_to'] if r['group'] == 'unidentified' else ''
                 r.update(group='identified', credited_to=_short(l['url']), credit_level='linked', link_url=l['url'])
-                r['linked'] = f'the author cites {l["url"]} by link ("{l["words"]}")' + (f'; the sentence itself credits {own}' if own else '')
+                r['linked'] = (f'the author cites {l["url"]} by link ("{l["words"]}")' + (f'; the sentence itself credits {own}' if own else '')
+                               + _date_note(l['url'], article_date))
                 r['basis'] = r['linked']
             else:
-                r['linked'] = f'the sentence also links to {l["url"]} ("{l["words"]}")'
+                r['linked'] = f'the sentence also links to {l["url"]} ("{l["words"]}")' + _date_note(l['url'], article_date)
             cite = l
         elif r['group'] == 'none' and cite:
             r.update(group='identified', credited_to=_short(cite['url']), credit_level='linked (inferred)', link_url=cite['url'])
             r['linked'] = (f'no source in this sentence; it follows a sentence in the same paragraph that cites {cite["url"]} '
-                           f'by link ("{cite["words"]}")')
+                           f'by link ("{cite["words"]}")' + _date_note(cite['url'], article_date))
             r['basis'] = r['linked']
         elif r['group'] in ('identified', 'unidentified'):
             cite = None                                   # a sentence that credits someone else ends the run

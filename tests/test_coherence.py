@@ -375,6 +375,17 @@ def test_second_outlet_fixes_groups_present_tense_and_glued_titles():
     assert u['We should '].attributed_to != 'Independents'                     # never a wrong person
 
 
+def test_link_date_is_shown_and_an_earlier_link_is_marked():
+    from coherence.claims import sort_article, link_date
+    assert link_date('https://www.npr.org/2026/10/16/nx-s1/gen-z') == '2026-10-16'
+    assert link_date('https://www.aljazeera.com/news/2026/11/6/toll') == '2026-11-06'
+    assert link_date('https://www.brookings.edu/articles/younger-voters/') == ''
+    r = sort_article('Turnout rose 5% in [the city](https://example.org/2026/10/16/turnout).', '2026-11-08')[0]
+    assert r['linked'].endswith('; linked article dated 2026-10-16, before this article (2026-11-08)')
+    r = sort_article('Turnout rose 5% in [the city](https://example.org/turnout).', '2026-11-08')[0]
+    assert 'dated' not in r['linked']                                           # no date in the address: nothing claimed
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

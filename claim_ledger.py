@@ -61,6 +61,14 @@ def article_meta(txt, a):
             'date': a.date or g.get('published', ''), 'url': a.url or g.get('url', ''), 'added': date.today().isoformat()}
 
 
+def article_date(txt):
+    """YYYY-MM-DD from the article's .gold.json 'published' field or its file name, or ''."""
+    gold = Path(str(txt)[:-4] + '.gold.json')
+    pub = json.loads(gold.read_text(encoding='utf-8')).get('published', '') if gold.exists() else ''
+    m = re.search(r'(20\d\d)-(\d\d)-(\d\d)', pub) or re.search(r'_(20\d\d)-(\d\d)-(\d\d)_', Path(txt).name)
+    return '-'.join(m.groups()) if m else ''
+
+
 def origins(entry):
     """Distinct wordings among the sightings: identical wording from several outlets may be one origin."""
     groups = []
@@ -76,7 +84,7 @@ def origins(entry):
 
 def cmd_sort(a):
     _, body = load_article(a.article)
-    rows = sort_article(body)
+    rows = sort_article(body, article_date(a.article))
     order = ['identified', 'unidentified', 'none', 'narration', 'quoted', 'question', 'note', 'clutter']
     counts = {k: sum(r['group'] == k for r in rows) for k in order}
     print(f"{Path(a.article).name}: {len(rows)} sentences")
@@ -111,7 +119,7 @@ def cmd_add(a):
     meta = article_meta(a.article, a)
     _, body = load_article(a.article)
     new = seen = 0
-    for r in sort_article(body):
+    for r in sort_article(body, article_date(a.article)):
         if r['group'] not in LOGGED:
             continue
         sighting = dict(meta, text=r['text'], group=r['group'], credited_to=r['credited_to'], signals=r['signals'], links=r.get('links', []))
