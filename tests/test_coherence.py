@@ -411,6 +411,15 @@ def test_respondents_figures_continue_the_named_account_before_them():
     assert r['More than ']['credited_to'] != 'Dana Park'                       # after an unnamed source: not linked
 
 
+def test_he_said_after_according_to_takes_the_credited_person():
+    body = ('Turnout surprised both parties, according to Dana Park, a pollster.\n'
+            '"Every party has to earn votes," he said.')
+    u = extract_units(Piece('N', '', body))[0]
+    assert u.attributed_to == 'Dana Park'
+    body = 'Turnout surprised both parties, critics said.\n"Every party has to earn votes," he said.'
+    assert extract_units(Piece('N', '', body))[0].attributed_to is None       # no one named: still left blank
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

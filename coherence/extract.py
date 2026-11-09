@@ -170,7 +170,8 @@ def _known_speakers(paras):
 
 def _last_subject(text, known, any_opening_name=False):
     """The last known speaker who is the subject of a clause in `text` (position, not meaning): first in a sentence,
-    followed by a speech verb, or opening a clause after a comma. Possessives ('Rogers’ attack') do not count."""
+    followed by a speech verb, opening a clause after a comma, or credited with "according to NAME".
+    Possessives ('Rogers’ attack') do not count."""
     last = None
     for sent in re.split(r'(?<=[.!?])\s+', text):
         hits = []
@@ -179,6 +180,7 @@ def _last_subject(text, known, any_opening_name=False):
                 pre = re.sub(r"(?:[A-Z][\w\-’'.]*\s+)*$", '', sent[:m.start()])
                 post = sent[m.end():]
                 if (not pre.strip() or re.match(r'\s+' + ADV + SPEECH + r'\b', post)
+                        or re.search(r'\baccording to\s*$', pre)        # the source a sentence credits (reviewed Nov 9)
                         or (pre.rstrip().endswith(',') and re.match(r'\s+[a-z]', post))):
                     hits.append((m.start(), full))
         if any_opening_name:                       # within the quote's own paragraph: a sentence's opening name
