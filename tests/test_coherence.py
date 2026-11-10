@@ -648,6 +648,15 @@ def test_a5_groups_unlinked_claims_by_source_and_tool_words_stay_neutral():
     assert 'fake news' in text                            # the article's words are shown as written
     assert not violations(checklist.tool_text(p))         # the tool's own words pass the neutrality check
 
+
+def test_mixed_credit_gives_the_identifiable_source_primary_credit():
+    r = sort_article('Gains fell sharply this year, according to the latest figures from independent observers and '
+                     'Kyiv’s military.')[0]
+    assert r['group'] == 'identified' and r['credited_to'] == 'Kyiv’s military'
+    assert 'the latest figures from independent observers' in r['basis'] and 'not named' in r['basis']
+    r = sort_article('Zelenskyy and his prime minister have cited these trends as the reasons for the strikes.')[0]
+    assert r['group'] == 'identified' and r['basis'] == ''      # a role tied to a named person is not unnamed
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

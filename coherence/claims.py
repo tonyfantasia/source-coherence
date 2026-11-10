@@ -226,6 +226,15 @@ def _classify(np, prev, before=None):
         if prev:
             return prev['group'], prev['credited_to'], 'inferred', f'"{np}" refers back to {prev["credited_to"]}, named earlier'
         return 'unidentified', np, 'attributed', f'"{np}" is not named in the article'
+    parts = [x.strip() for x in re.split(r',\s*|\s+and\s+', np) if x.strip()]
+    if len(parts) > 1:
+        named = [x for x in parts if _proper(x)]
+        unnamed = [x for x in parts if not _proper(x) and not re.match(r'(?:his|her|their|its)\b', x, re.I)]
+        if named and unnamed:
+            # mixed credit (reviewed Nov 10): the identifiable source takes the primary credit; the unnamed one is
+            # recorded beside it as unidentified ("independent observers and Kyiv's military")
+            return ('identified', ' and '.join(named), 'attributed',
+                    'also credits ' + ', '.join(f'"{x}"' for x in unnamed) + ', not named or identifiable from the article')
     if _proper(np):
         return 'identified', np, 'attributed', ''
     return 'unidentified', np, 'attributed', f'"{np}" is not named or identifiable from the article'
