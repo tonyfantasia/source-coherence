@@ -75,6 +75,14 @@ class TransformerNLI(MeaningComparer):
         return out
 
 
+def _how(r, comparer, f, c):
+    """The model's confidence goes behind 'How this was matched' with the word count, never into what readers see by
+    default (decided Nov 10 2026). It is the model's confidence in its own reading, not a measure of accuracy."""
+    note = (f'meaning-comparison model ({comparer.name}): confidence {f:.0%} that the quote follows from the passage, '
+            f'{c:.0%} that it contradicts it (the model\u2019s confidence in its own reading, not accuracy)')
+    r['how_matched'] = '; '.join(x for x in (r.get('how_matched', ''), note) if x)
+
+
 def apply(results: list[dict], comparer: MeaningComparer, follow_min=0.85, contradict_min=0.85):
     """Refine 'partly matches' and related-passage results in place using the comparer. Returns the results."""
     from .model import Difference, STATUS_TEXT
@@ -87,10 +95,10 @@ def apply(results: list[dict], comparer: MeaningComparer, follow_min=0.85, contr
         r['meaning'] = {k: round(v, 3) for k, v in p.items()}
         f, c = p['entailment'], p['contradiction']
         if al.status == 'related_passage':           # never upgraded to a source; the reading is shown, nothing more
-            reading = ('reads as consistent with' if f >= follow_min else
-                       'reads as saying something different from' if c >= contradict_min else 'is unsure how this quote relates to')
-            r['observations'].append(f'A meaning-comparison model {reading} the related passage '
-                                     f'(follows {f:.0%}, contradicts {c:.0%}).')
+            reading = ('reads this quote as consistent with' if f >= follow_min else
+                       'reads this quote as saying something different from' if c >= contradict_min else 'is unsure how this quote relates to')
+            r['observations'].append(f'A meaning-comparison model {reading} the related passage.')
+            _how(r, comparer, f, c)
             continue
         others = [d for d in al.differences if d.type == 'other_wording']
         if f >= follow_min and not any(d.material for d in al.differences):
@@ -103,7 +111,10 @@ def apply(results: list[dict], comparer: MeaningComparer, follow_min=0.85, contr
         r['label'] = STATUS_TEXT[al.status]
         from .pipeline import observation, reader_questions
         r['observations'] = [observation(d, None) for d in al.differences]
-        r['observations'].append(f'Meaning comparison: follows from the source {f:.0%}, contradicts it {c:.0%} '
-                                 f'(model: {comparer.name}).')
+        reading = ('reads this quote as consistent with' if f >= follow_min else
+                   'reads this quote as saying something different from' if c >= contradict_min else
+                   'is unsure how this quote relates to')
+        r['observations'].append(f'A meaning-comparison model {reading} the source passage.')
+        _how(r, comparer, f, c)
         r['questions'] = reader_questions(al)
     return results

@@ -464,11 +464,71 @@ def test_link_markup_inside_a_quote_is_not_part_of_the_words():
     assert 'rampant' in u and any(x.startswith('We counted every ballot twice') for x in u)
 
 
-if __name__ == '__main__':
-    for name, fn in list(globals().items()):
-        if name.startswith('test_'):
-            fn(); print('ok', name)
 
+# ---------- reader checklist (Nov 10 2026): qualitative marks, evidence, no numbers shown to readers
+from coherence import checklist
+from coherence.claims import sort_article
+
+DEMO = ('“We are cutting library hours this year,” Alvarez said at Thursday’s session. '
+        'Alvarez said, “The county will expand the senior transit program next year.” '
+        'Chen said, “The general fund is projected at 84 million dollars.” '
+        'Brooks said, “Response times in the north district averaged 9 minutes last year.” '
+        'Chen said, “The county will sell the fairgrounds property next year.”')
+
+
+def _marks(panel):
+    return {it['id']: it['mark'] for it in panel['items']}
+
+
+def test_checklist_marks_follow_the_observations_and_keep_factual_and_context_apart():
+    res = run(DEMO)
+    m = _marks(checklist.evaluate(res, sort_article(DEMO)))
+    assert m['A1'] == 'met'                      # every quote names a speaker
+    assert m['A3'] == 'partly_met'               # the fairgrounds quote has only a related passage
+    assert m['A4'] == 'partly_met'               # Okafor's words credited to Chen
+    assert m['B1'] == 'partly_met'               # the dropped "not" (factual)
+    assert m['C1'] == 'partly_met'               # the dropped condition (contextual), not counted under B1
+    assert m['B2'] == 'met' and m['D1'] == 'cant_check'
+    b1 = next(it for it in checklist.evaluate(res, sort_article(DEMO))['items'] if it['id'] == 'B1')
+    assert [e['text'] for e in b1['evidence']] == ['We are cutting library hours this year']
+
+
+def test_checklist_without_a_source_and_items_not_yet_observed():
+    body = 'Chen said, “The budget is balanced.”\n\nOfficials said costs rose 5% last year.'
+    p = checklist.evaluate(None, sort_article(body), units=extract_units(Piece('T', '', body)))
+    m = _marks(p)
+    assert m['A3'] == m['A4'] == m['B1'] == m['C1'] == 'cant_check'
+    assert m['A1'] == 'partly_met'               # "officials said" names no findable source
+    for it in p['items']:
+        if it['id'] in ('A2', 'B3', 'C2', 'C3', 'C4', 'D2', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6'):
+            assert it['mark'] == 'cant_check' and it['why'] == checklist.NOT_YET
+    assert len(p['items']) == 20 and len(p['always_cant_check']) == 3
+
+
+def test_checklist_links_and_dates():
+    body = ('Costs rose 5% last year, according to the [county audit](https://example.gov/2026/03/01/audit). '
+            'Officials said fees rose 3%. Turnout rose 4%, the [state office](https://example.gov/turnout) reported.')
+    rows = sort_article(body, '2026-11-08')
+    p = checklist.evaluate(None, rows, published='2026-11-08', units=[])
+    m = _marks(p)
+    assert m['A5'] == 'partly_met'
+    d1 = next(it for it in p['items'] if it['id'] == 'D1')
+    assert d1['mark'] == 'partly_met' and 'example.gov/turnout' in d1['evidence'][0]['notes'][0]
+    assert _marks(checklist.evaluate(None, rows, published='', units=[]))['D1'] == 'cant_check'
+
+
+def test_checklist_text_is_neutral_and_shows_no_percentages():
+    res = run(DEMO)
+    p = checklist.evaluate(res, sort_article(DEMO))
+    text = checklist.render(p, show_how_matched=True)
+    assert '%' not in text and not violations(text)
+    for it in checklist.load_spec()['items']:
+        for t in it['marks'].values():
+            assert not violations(t), (it['id'], t)
+    # the count behind an outcome is a count, on request only, and never a percentage in observations
+    assert 'words found in the source, in order' in text
+    assert '%' not in ' '.join(o for r in res for o in r['observations'])
+    assert 'How this was matched' not in checklist.render(p)
 
 def test_pronouns_never_cross_the_article_own_she_or_he_and_opening_words_are_not_people():
     from coherence.claims import sort_article
@@ -490,3 +550,8 @@ def test_pronouns_never_cross_the_article_own_she_or_he_and_opening_words_are_no
     body = ('Dana Park said the plan was fair. She praised it. '
             '"It will not hold," he said.')
     assert extract_units(Piece('N', '', body))[0].attributed_to is None
+
+if __name__ == '__main__':
+    for name, fn in list(globals().items()):
+        if name.startswith('test_'):
+            fn(); print('ok', name)

@@ -100,6 +100,8 @@ class Alignment:
     match_score: float                   # share of the quote's words found in the passage, in order (0-1)
     status: str                          # one of STATUS
     differences: list[Difference] = field(default_factory=list)
+    matched_words: int = 0               # the count behind match_score: quote words found in the passage, in order
+    quote_words: int = 0                 # words in the quote. Readers see only this count, never a percentage (Nov 10 2026)
 
 
 @dataclass

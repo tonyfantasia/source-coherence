@@ -95,11 +95,12 @@ def align(unit: Unit, source: Source, matched=0.85, related=0.6, min_content=0.5
     seg = source.segments[si]
     start = seg.text.find(sent)
     span = (start, start + len(sent))
+    n = dict(matched_words=round(cover * len(ut)), quote_words=len(ut))
     if cover >= matched and ccover >= min_content:
-        return Alignment(unit.unit_id, source.source_id, si, span, sent, round(cover, 3), 'closely_matches')
+        return Alignment(unit.unit_id, source.source_id, si, span, sent, round(cover, 3), 'closely_matches', **n)
     if cover >= related and ccover >= min_content:
-        return Alignment(unit.unit_id, source.source_id, si, span, sent, round(cover, 3), 'related_passage')
-    return Alignment(unit.unit_id, source.source_id, None, None, '', round(cover, 3), 'no_source_found')
+        return Alignment(unit.unit_id, source.source_id, si, span, sent, round(cover, 3), 'related_passage', **n)
+    return Alignment(unit.unit_id, source.source_id, None, None, '', round(cover, 3), 'no_source_found', **n)
 
 
 # ---------- layer 3
@@ -220,6 +221,14 @@ def credit_observation(u):
     return ''
 
 
+def how_matched(al: Alignment):
+    """The count behind an outcome, shown only when the reader asks how a quote was matched (decided Nov 10 2026).
+    A word count, never a percentage and never called accuracy: a quote that reverses the meaning can still score high."""
+    if not al.quote_words:
+        return ''
+    return f'{al.matched_words} of {al.quote_words} words found in the source, in order'
+
+
 def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
     """Run all four layers on one piece against one source. Returns a list of per-unit results.
 
@@ -229,7 +238,7 @@ def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
     for u in extract_units(piece):
         if u.kind == 'term' and not u.attributed_to:
             al = Alignment(u.unit_id, source.source_id, None, None, '', 0.0, 'not_traced')
-            out.append({'unit': u, 'alignment': al, 'label': STATUS_TEXT['not_traced'], 'match_strength': 0,
+            out.append({'unit': u, 'alignment': al, 'label': STATUS_TEXT['not_traced'], 'match_strength': 0, 'how_matched': '',
                         'observations': ['A word or short phrase in quote marks with no speaker named in the sentence; '
                                          'it is not traced to the source.'],
                         'questions': [], 'credit': {'level': '', 'basis': '', 'note': ''},
@@ -240,11 +249,12 @@ def analyze(piece: Piece, source: Source, meaning=None, **meaning_kw):
         credit_note = credit_observation(u)
         out.append({
             'unit': u, 'alignment': al, 'label': STATUS_TEXT[al.status],
-            'match_strength': round(al.match_score * 100),
+            'match_strength': round(al.match_score * 100),       # internal (evaluation); never shown to readers
+            'how_matched': how_matched(al),                       # the reader's view, on request only
             'observations': ([f'No passage matching this quote was found in the source ({source.event}, {source.time}).']
                              if al.status == 'no_source_found' else
                              [f'The source contains no passage with this wording. The closest related passage '
-                              f'({round(al.match_score * 100)}% of the quote\u2019s words) is shown for comparison.']
+                              f'is shown for comparison.']
                              if al.status == 'related_passage' else [observation(d, source) for d in al.differences]),
             'questions': reader_questions(al),
             'credit': {'level': u.credit_level, 'basis': u.attribution_basis, 'note': credit_note},

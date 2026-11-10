@@ -8,7 +8,8 @@ No third-party packages: Python 3.8+ standard library only.
 python make_cases.py            # build the synthetic test set (data/cases.jsonl)
 python evaluate.py              # score the pipeline against it; writes results/eval_<time>.json
 python tests/test_coherence.py  # unit tests
-python demo.py                  # what a reader sees for a sample article
+python demo.py                  # what a reader sees for a sample article, with the reader checklist
+python demo.py --how            # the same, with how each quote was matched (a word count)
 ```
 
 ## What is here
@@ -19,7 +20,8 @@ python demo.py                  # what a reader sees for a sample article
 | Neutrality check | `coherence/neutrality.py` | Rejects verdict and motive words in anything shown to a reader. `evaluate.py` fails on any hit |
 | Baseline pipeline | `coherence/pipeline.py` | The four layers: extract quotes and attribution, align to the source, classify differences, write observations and reader questions |
 | Test set | `make_cases.py`, `data/` | A fictional county budget transcript, and news items quoting it with one known edit each |
-| Meaning comparison | `coherence/meaning.py` | Optional NLI model for quotes the rules could not settle |
+| Meaning comparison | `coherence/meaning.py` | Optional NLI model for quotes the rules could not settle; its confidence figures appear only under "How this was matched" |
+| Reader checklist | `coherence/checklist.py`, `docs/reader_checklist.json` | Marks 20 published standards for public information (met, partly met, not met, can't check, doesn't apply) with the passages behind each; no scores |
 | Evaluation | `evaluate.py` | Status accuracy, material-change recall, false-flag rate, share deferred, neutrality violations |
 
 ## Primary-source rule
@@ -49,7 +51,7 @@ The tool may infer **position**: who is speaking from the structure of a transcr
 
 ## Reader-benefit rule
 
-Matching is a gradient, not a yes/no. Every result shows its **match strength**: the share of the quote's words found in the passage, in order.
+Matching is a gradient, not a yes/no. Every result has a **match strength**: the share of the quote's words found in the passage, in order. It decides the outcome below. Readers see the outcome and both passages; the count itself is shown only on request ("How this was matched: 10 of 11 words found in the source, in order"), never as a percentage and never called accuracy, since a quote that reverses the meaning can still score high (decided Nov 10, 2026).
 
 | Match strength | Outcome | Counted as traced |
 |---|---|---|
@@ -57,7 +59,7 @@ Matching is a gradient, not a yes/no. Every result shows its **match strength**:
 | 60-85%, with at least half the meaningful words shared | "No matching passage; closest related passage shown" | No |
 | Below that | "No source found" | No |
 
-Close calls go to the option that gives the reader more to check. The related-passage outcome shows the nearest passage without claiming the quote came from it, which answers the main objections in the literature (implied provenance, the implied truth effect, automation bias). The cut-offs are starting values: synonym-heavy rewording (77%) and contrary restatements (up to 80%) overlap, so no single line separates them, and the reader sees the strength itself.
+Close calls go to the option that gives the reader more to check. The related-passage outcome shows the nearest passage without claiming the quote came from it, which answers the main objections in the literature (implied provenance, the implied truth effect, automation bias). The cut-offs are starting values: synonym-heavy rewording (77%) and contrary restatements (up to 80%) overlap, so no single line separates them, and the reader can open the count behind each outcome.
 
 ## Baseline results (95 synthetic cases)
 
@@ -75,7 +77,7 @@ Close calls go to the option that gives the reader more to check. The related-pa
 
 ## Meaning comparison (optional layer)
 
-For quotes the rules leave at "partly matches", a natural-language inference model (default `cross-encoder/nli-deberta-v3-small`, runs on CPU) estimates whether the quote follows from the source passage or contradicts it. At 85% confidence or more it settles the call ("closely matches" or "differs"); below that the quote stays with the reader. The model's percentages are shown either way. It never changes a call the rules already made, and never turns a related passage into a source.
+For quotes the rules leave at "partly matches", a natural-language inference model (default `cross-encoder/nli-deberta-v3-small`, runs on CPU) estimates whether the quote follows from the source passage or contradicts it. At 85% confidence or more it settles the call ("closely matches" or "differs"); below that the quote stays with the reader. Readers see its reading in words; its confidence figures appear only under "How this was matched", labeled as the model's confidence in its own reading, not accuracy (Nov 10, 2026). It never changes a call the rules already made, and never turns a related passage into a source.
 
 ```
 pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -229,6 +231,16 @@ Results: development unchanged (Al Jazeera 31 of 31, NPR 23 of 23; quotes unchan
 **Test 3: CBS News (Oct 9 2025), scored once on Nov 9 2026, labels written before the run.** Quotes: 5 of 5 found, 5 of 5 right speaker, 0 spurious, no wrong-person credits. Claims: 14 of 14 logged, 9 of 14 right group and source; all three links were read as the author's citations, including the run from the Giuliani link to the next sentence. Misses: "describes itself as" not read as a credit; "according to a company spokesperson" read as an unnamed source where the company is named; "Dominion's lawsuit highlighted" not read as a credit; "The company alleged" read as "allegedly" (the same miss as test 2); and a second **false credit**: in "The fallout from those claims led to...", the noun "claims" was read as a verb and "The fallout from those" became a source. Both false credits so far come from a word that can be a noun or a verb. Gaps noted; to be fixed on development articles only.
 
 **Fix after test 1 (Nov 8).** A pronoun ("It") now takes only the sentence directly before it: the source that sentence credits, or its subject when the subject is a source ("The poll also asked..."). If the sentence before names no source, "It" stays unlinked. A credit passed along never ends at a bare pronoun. The fix was built on synthetic development cases (development score unchanged, 31 of 31), but the gap was found on the held-out article, so its re-measure there is reported separately and is no longer a clean held-out number: right source 8 of 9 (C05 now credits "The poll", the subject of the sentence before; the poll's first naming is two paragraphs back, beyond the one-paragraph reach). The 14 unlabeled sentences are the seat results, swings and turnout, claims under the rule that the test labels did not itemize. They are not scored. From the next held-out article on, every sentence is labeled before the run, as on the development article.
+
+## Reader checklist (Nov 10, 2026)
+
+`coherence/checklist.py`, spec in `docs/reader_checklist.json` (project doc: *Reader checklist*). Shows which basic, published standards for public information a document meets, item by item, and leaves the conclusion to the reader. Qualitative only: each of 20 items gets one mark (met, partly met, not met, can't check, doesn't apply) and the passages it rests on. **No score, count, percentage or tally** is computed across items, and "not met" never means false. Three things are always listed as the reader's to weigh: the accuracy of claims in the author's own voice, the believability and reputation of the outlet, and usefulness for the reader's purpose.
+
+Sources of the standards: SPJ Code of Ethics (2014), IPSO Editors' Code Clause 1, Wang & Strong (1996), the FAIR principles (Wilkinson et al., 2016), the OMB Information Quality Guidelines (2002) as a reference model, and the Trust Project indicators. Factual and contextual differences are kept apart, following the accuracy-research split between objective and subjective error (Charnley, 1936; Berry, 1967): wording, negation and figures are factual (B1, B2); dropped conditions, scope limits and truncated contrasts are contextual (C1); who said it is attribution (A4).
+
+Marked now from what the engine observes: A1 sources identified (claims and quotes), A3 original sources used, A4 words credited to the speaker, A5 access to source material (links), B1 quoted words match, B2 figures match, C1 context kept, D1 dated. The other twelve show as "can't check: the tool does not check this yet", so the reader always sees the full list.
+
+Two rules found while building it: (1) standards are cited by name and section in neutral words; code wording that names a verdict or motive ("never deliberately distort", "misleading", "inaccurate") is not shown beside a mark, because next to "partly met" it would suggest intent (the neutrality check caught this); (2) a quote with no speaker the tool could find counts as a gap under A1 and says so ("the tool found no speaker named for these words"), so a tool miss is never presented as the article's.
 
 ## Sampling real articles
 

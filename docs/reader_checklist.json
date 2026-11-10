@@ -1,0 +1,419 @@
+{
+  "version": "0.1",
+  "as_of": "2026-11-10",
+  "rules": {
+    "marks": [
+      "met",
+      "partly_met",
+      "not_met",
+      "cant_check",
+      "doesnt_apply"
+    ],
+    "mark_labels": {
+      "met": "Met",
+      "partly_met": "Partly met",
+      "not_met": "Not met",
+      "cant_check": "Can't check",
+      "doesnt_apply": "Doesn't apply"
+    },
+    "no_tally": "No score, count, percentage or overall total is computed across items.",
+    "evidence": "Every mark carries the passages it rests on (sentences, quotes, links, source passages).",
+    "not_met_note": "Not met describes how the document handles information. It never means the information is false.",
+    "not_yet": "Items the tool does not observe yet are shown as Can't check, with the note 'The tool does not check this yet', so the full list is always visible.",
+    "citation_wording": "Standards are cited by name and section in neutral words. Code wording that names a verdict or a motive (for example 'deliberately', 'distort', 'misleading', 'inaccurate') is not shown beside a mark, since next to 'Partly met' it would suggest intent. The full wording stays in the methods page and references."
+  },
+  "items": [
+    {
+      "id": "A1",
+      "section": "Origin and attribution",
+      "standard": "Sources are identified clearly",
+      "source": "Society of Professional Journalists (2014), SPJ code of ethics: Identify sources clearly",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "claim_group:identified",
+        "claim_group:unidentified",
+        "quote.attributed_to"
+      ],
+      "marks": {
+        "met": "Every credited claim names a findable person, body or link, and every direct quote names its speaker",
+        "partly_met": "Some credited claims or quotes name no findable source or speaker; each listed",
+        "not_met": "No credited claim or quote names a findable source or speaker",
+        "doesnt_apply": "The document credits no claim to anyone and contains no direct quotes"
+      },
+      "status": "now"
+    },
+    {
+      "id": "A2",
+      "section": "Origin and attribution",
+      "standard": "When a source is unnamed, the reason is given",
+      "source": "SPJ code of ethics (2014): Explain why anonymity was granted",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "claim_group:unidentified",
+        "anonymity_reason"
+      ],
+      "marks": {
+        "met": "A reason is stated for every unnamed source",
+        "partly_met": "A reason is stated for some unnamed sources; each listed",
+        "not_met": "No reason is stated for any unnamed source",
+        "doesnt_apply": "No unnamed sources"
+      },
+      "status": "small"
+    },
+    {
+      "id": "A3",
+      "section": "Origin and attribution",
+      "standard": "Original sources are used where possible",
+      "source": "SPJ code of ethics (2014): Use original sources whenever possible",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "quote_trace",
+        "source.attribution_completeness",
+        "source.transcription_method"
+      ],
+      "marks": {
+        "met": "Every quote traces to a primary source (a person or body; recording or transcript)",
+        "partly_met": "Some quotes trace to a primary source; others only to other accounts or not at all; each listed",
+        "not_met": "No quote traces to a primary source",
+        "cant_check": "No source supplied",
+        "doesnt_apply": "The document contains no direct quotes"
+      },
+      "status": "now"
+    },
+    {
+      "id": "A4",
+      "section": "Origin and attribution",
+      "standard": "Words are credited to the person who said them",
+      "source": "SPJ code of ethics (2014): Always attribute; IPSO Editors' Code, Clause 1 (Accuracy), on attribution",
+      "source_url": "https://www.ipso.co.uk/editors-code-of-practice/",
+      "observes": [
+        "credit_level",
+        "speaker_in_source_vs_article"
+      ],
+      "marks": {
+        "met": "Every traced quote is credited to the speaker the source shows",
+        "partly_met": "Some traced quotes are credited to someone other than the speaker the source shows; each listed",
+        "not_met": "Every traced quote is credited to someone other than the speaker the source shows",
+        "cant_check": "Speakers undetermined in the article, or no source supplied",
+        "doesnt_apply": "The document contains no direct quotes"
+      },
+      "status": "now"
+    },
+    {
+      "id": "A5",
+      "section": "Origin and attribution",
+      "standard": "Readers are given access to the source material",
+      "source": "SPJ code of ethics (2014): Provide access to source material when it is relevant and appropriate",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "links",
+        "source_references"
+      ],
+      "marks": {
+        "met": "Every credited claim carries a link to its source material, directly or in a linked run",
+        "partly_met": "Some credited claims carry a link and some do not; each without a link listed",
+        "not_met": "No credited claim carries a link",
+        "doesnt_apply": "No claim in the author's own sentences is credited to a source"
+      },
+      "status": "now",
+      "note": "Covers claims in the author's sentences; links to recordings of quoted speech are not checked yet"
+    },
+    {
+      "id": "B1",
+      "section": "Factual coherence",
+      "standard": "Quoted words match what was said",
+      "source": "SPJ code of ethics (2014), Seek Truth and Report It: accuracy; IPSO Editors' Code, Clause 1 (Accuracy)",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "difference:dropped_negation",
+        "difference:number_change",
+        "difference:other_wording",
+        "difference:meaning_differs"
+      ],
+      "marks": {
+        "met": "No traced quote has a wording difference from its source passage (context differences are C1; speakers are A4)",
+        "partly_met": "Some traced quotes differ from their source passage; each listed with both passages",
+        "not_met": "Every traced quote differs from its source passage",
+        "cant_check": "No source supplied, or no quote could be traced",
+        "doesnt_apply": "The document contains no direct quotes"
+      },
+      "status": "now"
+    },
+    {
+      "id": "B2",
+      "section": "Factual coherence",
+      "standard": "Figures, names and dates match the source",
+      "source": "IPSO Editors' Code, Clause 1 (Accuracy)",
+      "source_url": "https://www.ipso.co.uk/editors-code-of-practice/",
+      "observes": [
+        "difference:number_change"
+      ],
+      "marks": {
+        "met": "No figure, name or date differs between a traced quote and its source",
+        "partly_met": "Some differ; each listed",
+        "cant_check": "No source supplied, or no traced quote contains a figure",
+        "doesnt_apply": "The document contains no direct quotes"
+      },
+      "status": "now",
+      "note": "Figures are compared now; names and dates are not compared yet"
+    },
+    {
+      "id": "B3",
+      "section": "Factual coherence",
+      "standard": "Changes to a quote are marked",
+      "source": "General quotation practice: omissions and insertions are marked (ellipses, brackets)",
+      "source_url": null,
+      "observes": [
+        "difference:any",
+        "quote_markup:ellipsis",
+        "quote_markup:brackets"
+      ],
+      "marks": {
+        "met": "Wherever a quote's words differ from the source, the change is marked",
+        "partly_met": "Some changes are marked and some are not; each listed",
+        "not_met": "No change is marked",
+        "cant_check": "No source supplied",
+        "doesnt_apply": "No quote differs from its source"
+      },
+      "status": "small"
+    },
+    {
+      "id": "C1",
+      "section": "Contextual coherence",
+      "standard": "Context is kept: conditions, contrasts and scope stay with the words",
+      "source": "SPJ code of ethics (2014), Seek Truth and Report It: Provide context",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "difference:dropped_condition",
+        "difference:dropped_scope",
+        "difference:truncated_contrast"
+      ],
+      "marks": {
+        "met": "No differences of these kinds between any traced quote and its source",
+        "partly_met": "Differences of these kinds in some traced quotes; each listed",
+        "not_met": "Differences of these kinds in every traced quote",
+        "cant_check": "No source supplied, or no quote could be traced",
+        "doesnt_apply": "The document contains no direct quotes"
+      },
+      "status": "now"
+    },
+    {
+      "id": "C2",
+      "section": "Contextual coherence",
+      "standard": "The occasion is given: what the speaker was answering or responding to",
+      "source": "SPJ code of ethics (2014): Provide context",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "source_preceding_question_or_event",
+        "article_mentions_occasion"
+      ],
+      "marks": {
+        "met": "For every traced quote, the article mentions the question or event it responds to",
+        "partly_met": "For some traced quotes; each gap listed with the source's preceding passage",
+        "not_met": "For none of them",
+        "cant_check": "No source supplied, or the source does not show what came before"
+      },
+      "status": "small"
+    },
+    {
+      "id": "C3",
+      "section": "Contextual coherence",
+      "standard": "The headline is supported by the body",
+      "source": "IPSO Editors' Code, Clause 1: including headlines not supported by the text; SPJ code of ethics (2014): promoting, previewing or summarizing",
+      "source_url": "https://www.ipso.co.uk/editors-code-of-practice/",
+      "observes": [
+        "headline_vs_body",
+        "social_post_vs_body"
+      ],
+      "marks": {
+        "met": "Each element of the headline appears in the body or its sources",
+        "partly_met": "Some elements do not; each listed",
+        "not_met": "The headline's main statement does not appear in the body or its sources"
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C4",
+      "section": "Contextual coherence",
+      "standard": "Commentary is labeled, and the author's own statements are told apart from credited ones",
+      "source": "SPJ code of ethics (2014): Label advocacy and commentary",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "type_of_work_label",
+        "claim_group:none",
+        "stated_purpose_without_source"
+      ],
+      "marks": {
+        "met": "The page labels its type of work, and the author's own statements are distinguishable from credited claims",
+        "partly_met": "One of the two is shown; the other listed",
+        "not_met": "Neither is shown"
+      },
+      "status": "now (type label: small)"
+    },
+    {
+      "id": "D1",
+      "section": "Timeliness and upkeep",
+      "standard": "The document and its linked material are dated",
+      "source": "Wang & Strong (1996): timeliness",
+      "source_url": "https://doi.org/10.1080/07421222.1996.11518099",
+      "observes": [
+        "article_date",
+        "link_dates"
+      ],
+      "marks": {
+        "met": "The article is dated and every link carries a date in its address, or there are no links",
+        "partly_met": "The article is dated; some linked material carries no date; each listed",
+        "not_met": "The page shows no publication date",
+        "cant_check": "No date was supplied with the text (pasted text often loses it); save the page to check"
+      },
+      "status": "now"
+    },
+    {
+      "id": "D2",
+      "section": "Timeliness and upkeep",
+      "standard": "Updates and corrections are noted",
+      "source": "SPJ code of ethics (2014): Gather, update and correct information throughout the life of a news story; IPSO Editors' Code, Clause 1(ii)",
+      "source_url": "https://www.spj.org/ethicscode.asp",
+      "observes": [
+        "update_notice",
+        "correction_notice"
+      ],
+      "marks": {
+        "met": "The page shows when it was updated or corrected, and what changed",
+        "partly_met": "The page shows an update time but not what changed",
+        "not_met": "No update or correction information is shown",
+        "cant_check": "The pasted text may have lost page notices; save the page as HTML"
+      },
+      "status": "small"
+    },
+    {
+      "id": "E1",
+      "section": "Findable and reusable",
+      "standard": "The author is identified",
+      "source": "Wilkinson et al. (2016), FAIR F2 (rich metadata); The Trust Project indicators",
+      "source_url": "https://doi.org/10.1038/sdata.2016.18",
+      "observes": [
+        "byline"
+      ],
+      "marks": {
+        "met": "A named author or authors",
+        "partly_met": "Only an outlet or desk is named",
+        "not_met": "No author shown"
+      },
+      "status": "small"
+    },
+    {
+      "id": "E2",
+      "section": "Findable and reusable",
+      "standard": "The document has a stable address and date",
+      "source": "Wilkinson et al. (2016), FAIR F1 (persistent identifier)",
+      "source_url": "https://doi.org/10.1038/sdata.2016.18",
+      "observes": [
+        "canonical_url",
+        "published_date"
+      ],
+      "marks": {
+        "met": "A stable address and a publication date",
+        "partly_met": "One of the two",
+        "not_met": "Neither",
+        "cant_check": "Pasted text without the page"
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E3",
+      "section": "Findable and reusable",
+      "standard": "Its links still open",
+      "source": "Wilkinson et al. (2016), FAIR A (accessible)",
+      "source_url": "https://doi.org/10.1038/sdata.2016.18",
+      "observes": [
+        "link_status"
+      ],
+      "marks": {
+        "met": "Every link opened",
+        "partly_met": "Some links did not open; each listed with the date tried",
+        "not_met": "No link opened",
+        "doesnt_apply": "No links"
+      },
+      "status": "now (by reviewer)"
+    },
+    {
+      "id": "E4",
+      "section": "Findable and reusable",
+      "standard": "It carries structured description others can reuse",
+      "source": "Wilkinson et al. (2016), FAIR I1",
+      "source_url": "https://doi.org/10.1038/sdata.2016.18",
+      "observes": [
+        "structured_metadata"
+      ],
+      "marks": {
+        "met": "Article metadata present (for example schema.org NewsArticle)",
+        "not_met": "None present",
+        "cant_check": "Pasted text without the page"
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E5",
+      "section": "Findable and reusable",
+      "standard": "How the material was produced is described",
+      "source": "Wilkinson et al. (2016), FAIR R1.2 (detailed provenance)",
+      "source_url": "https://doi.org/10.1038/sdata.2016.18",
+      "observes": [
+        "methods_note",
+        "source.transcription_method"
+      ],
+      "marks": {
+        "met": "The document describes how its information was gathered",
+        "partly_met": "Described for some material; gaps listed",
+        "not_met": "Not described"
+      },
+      "status": "now (sources); small (article)"
+    },
+    {
+      "id": "E6",
+      "section": "Findable and reusable",
+      "standard": "A way to request corrections is available",
+      "source": "The Trust Project (corrections); OMB Information Quality Guidelines (correction mechanism, reference model)",
+      "source_url": "https://thetrustproject.org/trust-indicators/",
+      "observes": [
+        "corrections_policy",
+        "corrections_contact"
+      ],
+      "marks": {
+        "met": "A corrections policy or contact is linked from the page",
+        "not_met": "None found",
+        "cant_check": "Pasted text without the page"
+      },
+      "status": "planned"
+    }
+  ],
+  "always_cant_check": [
+    {
+      "id": "F1",
+      "text": "Whether claims in the author's own voice are accurate"
+    },
+    {
+      "id": "F2",
+      "text": "Believability, objectivity and reputation of the outlet or author",
+      "source": "Wang & Strong (1996): intrinsic quality"
+    },
+    {
+      "id": "F3",
+      "text": "Usefulness for your own purpose",
+      "source": "OMB Information Quality Guidelines (2002): utility"
+    }
+  ],
+  "match_strength_display": {
+    "decided": "2026-11-10",
+    "definition": "Words of the quote found in the source passage, in order, out of the words in the quote",
+    "use": "Decides each quote's outcome: matched, related passage only, or no source found",
+    "reader_view": "Hidden by default. Readers see the outcome and both passages; the count opens only under 'How this was matched', worded as '10 of 11 words found in the source, in order'",
+    "never": [
+      "called accuracy",
+      "averaged or totaled across quotes",
+      "used as a score for the document",
+      "shown beside a checklist mark"
+    ]
+  }
+}
