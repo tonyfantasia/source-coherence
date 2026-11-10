@@ -20,6 +20,12 @@ args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if not args:
     sys.exit(__doc__)
 html_path = Path(args[0])
+if args[0].lower().startswith(('http://', 'https://')) or '://' in args[0]:
+    sys.exit('check_page.py reads a page saved on this computer, not a web address. In the browser, open the article, '
+             'choose Save as (Ctrl+S), "Webpage, HTML only", then run:\n  python check_page.py "path\\to\\saved page.html"')
+if not html_path.is_file():
+    sys.exit(f'No saved page at "{html_path}". Give the path to a saved .html file, in quotes if the name has spaces, '
+             f'for example:\n  python check_page.py "data\\real\\sources\\<saved page>.html"')
 page = read_html(html_path.read_text(encoding='utf-8', errors='replace'))
 piece = Piece(html_path.stem, page['headline'], page['body'], published=page['published'][:10])
 
