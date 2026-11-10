@@ -551,6 +551,16 @@ def test_pronouns_never_cross_the_article_own_she_or_he_and_opening_words_are_no
             '"It will not hold," he said.')
     assert extract_units(Piece('N', '', body))[0].attributed_to is None
 
+
+def test_related_story_list_items_are_page_furniture_not_quotes():
+    body = ('Kyiv said the strikes continued, Ukraine\u2019s military said.\n'
+            'list 3 of 4Claims of a Ukrainian \u2018secret prison\u2019 went viral. What really happened?\n'
+            'end of list\n'
+            '\u201cThe attacks will go on,\u201d Petrenko said.')
+    us = extract_units(Piece('R', '', body))
+    assert [u.text for u in us] == ['The attacks will go on']
+    assert us[0].attributed_to == 'Petrenko'
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

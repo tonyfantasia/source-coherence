@@ -239,6 +239,11 @@ def _paragraphs(body):
     return paras
 
 
+# A related-stories box pasted in with the page: "list 3 of 4Claims of ... went viral." (Al Jazeera, found Nov 10 2026).
+# The item is another article's headline, not this article's text. The claim layer already skips these.
+RELATED_ITEM = re.compile(r'^list \d+ of \d+', re.I)
+
+
 def _is_subheading(p):
     words = p.split()
     return len(words) <= 12 and p[:1] in ("'", '‘') and p[-1:] in ("'", '’') and '"' not in p
@@ -303,6 +308,8 @@ def extract_units(piece: Piece):
     all_paras = _paragraphs(re.sub(r'\[([^\]]*)\]\([^)\s]*\)', r'\1', piece.body or ''))   # link markup is not part of the words
     paras, keep_idx = [], []
     for p in all_paras:
+        if RELATED_ITEM.match(p):
+            continue                                    # page furniture: another article's headline
         if _is_subheading(p):
             paras.append(p); keep_idx.append('sub')
         elif _is_quote_head(p):
