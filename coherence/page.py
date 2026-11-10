@@ -321,3 +321,49 @@ def read_html(text):
 def to_text(page):
     """The plain-text form the rest of the engine reads: headline on line 1, one paragraph per line."""
     return page['headline'] + '\n' + page['body'] + '\n'
+
+
+def to_reader_html(page):
+    """A plain, readable copy of the article for a person to read or label from: headline, byline, dates, address,
+    paragraphs in order, captions marked, links kept. Built only from what read_html found, so it shows exactly the
+    text the tool reads."""
+    from html import escape
+
+    def para(t):
+        out, last = [], 0
+        for m in re.finditer(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', t):
+            out.append(escape(t[last:m.start()]))
+            out.append(f'<a href="{escape(m.group(2))}">{escape(m.group(1))}</a>')
+            last = m.end()
+        return ''.join(out) + escape(t[last:])
+
+    caps = set(page.get('captions') or [])
+    rows = []
+    for n, line in enumerate(page['body'].splitlines(), 1):
+        if line in caps:
+            rows.append(f'<p class="cap"><span class="tag">caption</span> {para(line)}<span class="n">{n}</span></p>')
+        elif len(line.split()) <= 8 and not re.search(r'[.!?\u201d"]$', line):
+            rows.append(f'<h2>{para(line)}<span class="n">{n}</span></h2>')
+        else:
+            rows.append(f'<p>{para(line)}<span class="n">{n}</span></p>')
+    meta = ' &middot; '.join(escape(x) for x in (', '.join(page.get('authors') or []) or 'no byline shown',
+                                                 (page.get('published') or '')[:10] or 'no date shown'))
+    url = escape(page.get('url') or '')
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>{escape(page['headline'])} (reader view)</title>
+<style>
+body{{font:17px/1.6 Georgia,serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222;background:#fdfdfb}}
+h1{{font-size:1.7rem;line-height:1.25;margin:.2rem 0 .5rem}} h2{{font:600 1.05rem system-ui,sans-serif;margin:1.8rem 0 .4rem}}
+.meta{{font:14px system-ui,sans-serif;color:#555;margin-bottom:1.5rem}} .meta a{{color:#555;word-break:break-all}}
+p{{margin:.8rem 0;position:relative}} .cap{{font:italic 15px Georgia,serif;color:#555;border-left:3px solid #ccc;padding-left:.7rem}}
+.tag{{font:600 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#777;font-style:normal}}
+.n{{position:absolute;left:-2.6rem;top:.15rem;font:12px system-ui,sans-serif;color:#aaa}} a{{color:#1a4f8b}}
+.note{{font:13px system-ui,sans-serif;color:#777;border-top:1px solid #ddd;margin-top:2.5rem;padding-top:.8rem}}
+</style></head><body>
+<h1>{escape(page['headline'])}</h1>
+<div class="meta">{meta}<br><a href="{url}">{url}</a></div>
+{chr(10).join(rows)}
+<p class="note">Reader view made by the Source Coherence Evaluator from a saved page: the text the tool reads, with page
+furniture left out. Line numbers match the article text file (headline on line 1, so body line n is file line n+1).</p>
+</body></html>
+"""

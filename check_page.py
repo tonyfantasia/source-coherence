@@ -4,6 +4,7 @@ Usage:  python check_page.py page.html                 (claims and checklist; qu
         python check_page.py page.html source.json     (also checks the quotes against a source transcript)
         add --how to show how each quote was matched (a word count, shown only on request)
         add --text to write the article as plain text next to the page (headline on line 1), for labeling
+        add --view to write a readable copy next to the page (<name>.reader.html) and stop; open it in a browser
 """
 import json
 import sys
@@ -14,7 +15,7 @@ from coherence.claims import sort_article
 from coherence.extract import extract_units
 from coherence.model import Piece, source_from_dict
 from coherence.neutrality import violations
-from coherence.page import read_html, to_text
+from coherence.page import read_html, to_text, to_reader_html
 from coherence.pipeline import analyze
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -33,6 +34,10 @@ piece = Piece(html_path.stem, page['headline'], page['body'], published=page['pu
 print(page['headline'])
 print(f'By {", ".join(page["authors"]) or "(no byline shown)"} | published {page["published"][:10] or "(no date shown)"}'
       f' | {page["url"] or "(no address shown)"}')
+if '--view' in sys.argv:
+    out = html_path.with_name(html_path.stem + '.reader.html')
+    out.write_text(to_reader_html(page), encoding='utf-8')
+    sys.exit(f'Reader view written to {out}\nOpen it in a browser (double-click the file).')
 if page['captions']:
     print(f'Captions are read as marked lines ([caption]).')
 if '--text' in sys.argv:
