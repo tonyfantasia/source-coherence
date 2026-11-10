@@ -631,6 +631,23 @@ def test_saved_page_paywall_class_is_not_furniture_and_bios_are_not_a_standfirst
     assert lines[0].startswith('The state board rejected') and len(lines) == 2
     assert 'senior reporter' not in p['body']
 
+
+def test_a5_groups_unlinked_claims_by_source_and_tool_words_stay_neutral():
+    body = ('Gains fell to 117 sq km, according to the Institute for the Study of War (ISW).\n\n'
+            'In October, however, Russia lost territory, ISW assessments show.\n\n'
+            'Novak said three refineries were hit.\n\n'
+            'The Kremlin dismissed the report as fake news.')
+    p = checklist.evaluate(None, sort_article(body), units=[])
+    a5 = next(it for it in p['items'] if it['id'] == 'A5')
+    heads = [e['text'] for e in a5['evidence']]
+    assert any('Institute for the Study of War (ISW)' in h for h in heads)
+    isw = next(e for e in a5['evidence'] if 'ISW' in e['text'])
+    assert len(isw['items']) == 2                         # both namings of ISW under one heading
+    assert not any(ch.isdigit() for h in heads for ch in h.replace('117', ''))   # no counts in the headings
+    text = checklist.render(p)
+    assert 'fake news' in text                            # the article's words are shown as written
+    assert not violations(checklist.tool_text(p))         # the tool's own words pass the neutrality check
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

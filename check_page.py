@@ -13,6 +13,7 @@ from coherence import checklist
 from coherence.claims import sort_article
 from coherence.extract import extract_units
 from coherence.model import Piece, source_from_dict
+from coherence.neutrality import violations
 from coherence.page import read_html, to_text
 from coherence.pipeline import analyze
 
@@ -37,12 +38,65 @@ if '--text' in sys.argv:
     out.write_text(to_text(page), encoding='utf-8')
     print(f'Article text written to {out}')
 
+GROUPS = [('identified', 'Credited to a source a reader can find'),
+          ('unidentified', 'Credited, but to a source the article does not name or make findable'),
+          ('none', 'Claims in the author\u2019s own voice, with no source in the sentence')]
+
+
+def show_claims(rows):
+    print('\nSentences, sorted by where they come from')
+    print('(Sorting describes the article. A claim with no source is not thereby doubtful.)')
+    for g, title in GROUPS:
+        mine = [r for r in rows if r['group'] == g]
+        if not mine:
+            continue
+        print(f'\n  {title}:')
+        for r in mine:
+            print(f'    "{r["text"]}"')
+            who, level = r.get('credited_to'), r.get('credit_level') or ''
+            if who and g == 'identified' and not level.startswith('linked'):   # links explain themselves below
+                print(f'        credited to {who}' + (f' (inferred)' if level == 'inferred' else ''))
+            for k in ('linked', 'basis', 'continuation', 'forward', 'intent'):
+                if r.get(k) and not (k == 'basis' and r.get('linked') and r['basis'] == r['linked']):
+                    print(f'        {r[k]}')
+
+
+def show_quotes(results, units, show_how):
+    print('\nDirect quotes')
+    if results is None:
+        if not units:
+            print('  The article contains no direct quotes.')
+        for u in units:
+            who = u.attributed_to or 'no speaker found'
+            print(f'  "{u.text}"  ({u.kind}, {who}' + (f', {u.credit_level}' if u.attributed_to and u.credit_level else '')
+                  + ')')
+        if units:
+            print('  (Give a source file to check these words against what was said.)')
+        return
+    for r in results:
+        u, al = r['unit'], r['alignment']
+        print(f'  [{r["label"]}]  ({u.position}, credited to {u.attributed_to})')
+        print(f'    As it appeared:  "{u.text}"')
+        if al.source_passage:
+            print(f'    Source passage:  "{al.source_passage}"')
+        for o in r['observations']:
+            print(f'    - {o}')
+        if show_how and r.get('how_matched'):
+            print(f'    How this was matched: {r["how_matched"]}')
+
+
 results = None
 if len(args) > 1:
     source = source_from_dict(json.loads(Path(args[1]).read_text(encoding='utf-8')))
     results = analyze(piece, source)
 rows = sort_article(page['body'], page['published'][:10])
-panel = checklist.evaluate(results, rows, spec=None, units=None if results else extract_units(piece), page=page)
+units = extract_units(piece)
+show_claims(rows)
+show_quotes(results, [u for u in units if not (u.kind == 'term' and not u.attributed_to)], '--how' in sys.argv)
+panel = checklist.evaluate(results, rows, spec=None, units=None if results else units, page=page)
 print('\nReader checklist: basic standards for public information')
 print('(How the document handles its information. A mark never says whether a claim is true.)')
 print(checklist.render(panel, show_how_matched='--how' in sys.argv))
+hits = violations(checklist.tool_text(panel))
+if hits:                                                  # a defect in the tool's own wording, never in the article's
+    print(f'\n[tool wording check] verdict or motive words in the tool\u2019s own text: {", ".join(hits)}')

@@ -93,12 +93,39 @@ def a4(results, source_supplied, **_):
     return _mark(len(traced) - len(other), len(traced)), [_quote_ev(r, {'speaker_mismatch'}) for r in other]
 
 
+def _source_key(who):
+    """One key for the ways an article names the same source: "the Institute for the Study of War (ISW)" and
+    "ISW assessments" share the abbreviation the article itself gives. Nothing outside the article is used."""
+    m = re.search(r'\(([A-Z]{2,})\)', who)
+    if m:
+        return m.group(1)
+    first = re.sub(r'^(?:the|a|an)\s+', '', who.strip(), flags=re.I).split()
+    if first and re.fullmatch(r'[A-Z]{2,}', first[0]):
+        return first[0]
+    return re.sub(r'^(?:the|a|an)\s+', '', who.strip().lower())
+
+
 def a5(claims, **_):
+    """Credited claims with no link, grouped by the source each credits, so the pattern shows ("ISW, no link") with
+    the sentences under it. No counts are shown."""
     credited = [r for r in claims if r['group'] in CREDITED]
     if not credited:
         return 'doesnt_apply', []
     gaps = [r for r in credited if not (r.get('links') or str(r.get('credit_level', '')).startswith('linked'))]
-    return _mark(len(credited) - len(gaps), len(credited)), [_claim_ev(r, 'no link to source material') for r in gaps]
+    groups, names = {}, {}
+    for r in gaps:
+        who = r.get('credited_to') or 'no source named'
+        k = _source_key(who)
+        names.setdefault(k, who)
+        if len(who) > len(names[k]):
+            names[k] = who                                # show the fullest naming the article gives
+        groups.setdefault(k, []).append(r)
+    groups = {names[k]: v for k, v in groups.items()}
+    label = lambda who: (f'Credited to a source the article does not name {who[len("not named "):]}'
+                         if who.startswith('not named') else f'Credited to {who}')
+    ev = [{'kind': 'group', 'text': f'{label(who)}, with no link to source material',
+           'notes': [], 'items': [x['text'] for x in rows]} for who, rows in groups.items()]
+    return _mark(len(credited) - len(gaps), len(credited)), ev
 
 
 def _by_kinds(results, source_supplied, kinds, need=None):
@@ -217,6 +244,23 @@ def evaluate(quote_results=None, claim_rows=None, published='', spec=None, units
     return {'items': items, 'always_cant_check': spec['always_cant_check']}
 
 
+QUOTED = re.compile(r'["\u201c\u2018][^"\u201d\u2019]*["\u201d\u2019]')
+
+
+def tool_text(panel):
+    """The words the tool itself shows beside the marks: the reason for each mark, notes and standards, with any words
+    quoted from the article removed. Article text is shown as written, in quote marks, and is the article's wording,
+    not the tool's; the neutrality check applies to the tool's own words."""
+    parts = []
+    for it in panel['items']:
+        parts += [it['why'], it['note'], it['source'], it['standard']]
+        for ev in it['evidence']:
+            if ev.get('kind') == 'group':
+                parts.append(ev['text'])
+            parts += ev.get('notes', [])
+    return QUOTED.sub(' ', '\n'.join(p for p in parts if p))
+
+
 def render(panel, show_how_matched=False):
     """Plain-text view of the panel, grouped by section. The match count appears only on request."""
     lines, section = [], None
@@ -228,6 +272,10 @@ def render(panel, show_how_matched=False):
         lines.append(f'      {it["why"]}' + (f' ({it["note"]})' if it['note'] else ''))
         lines.append(f'      Standard: {it["source"]}')
         for ev in it['evidence']:
+            if ev.get('kind') == 'group':
+                lines.append(f'      - {ev["text"]}:')
+                lines += [f'          "{t}"' for t in ev['items']]
+                continue
             lines.append(f'      - "{ev["text"]}"')
             if ev.get('source_passage'):
                 lines.append(f'        Source: "{ev["source_passage"]}"')
