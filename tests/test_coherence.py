@@ -597,8 +597,11 @@ def test_saved_page_reads_body_links_byline_dates_and_leaves_furniture_out():
     assert '[meeting minutes](https://news.example.org/2026/03/14/minutes)' in lines[1]   # relative link completed
     assert 'What comes next' in lines
     body = p['body']
-    for gone in ('menu line', 'Photo: Example', 'Recommended', 'list 1 of 2', 'secret deal', 'Copyright'):
+    for gone in ('menu line', 'Recommended', 'list 1 of 2', 'secret deal', 'Copyright'):
         assert gone not in body, gone
+    # captions are read as marked lines (decided Nov 10 2026)
+    assert p['captions'] == ['Commissioner Ray Brooks speaks during the session. (Photo: Example)']
+    assert p['captions'][0] in lines
     assert p['corrections'] == ['Correction: An earlier version of this story gave the wrong date for the vote.']
     us = extract_units(Piece('P', p['headline'], body))
     assert [(u.text[:20], u.attributed_to) for u in us] == [('We will expand servi', 'Alvarez')]
@@ -656,6 +659,17 @@ def test_mixed_credit_gives_the_identifiable_source_primary_credit():
     assert 'the latest figures from independent observers' in r['basis'] and 'not named' in r['basis']
     r = sort_article('Zelenskyy and his prime minister have cited these trends as the reasons for the strikes.')[0]
     assert r['group'] == 'identified' and r['basis'] == ''      # a role tied to a named person is not unnamed
+
+
+def test_headline_quote_takes_a_role_the_article_links_to_one_name():
+    p = Piece('H', 'Debate turns sharp. It’s ‘beneath you,’ Democrat responds.',
+              'Republican Sam Cole questioned his Democratic opponent Ana Ruiz’s record.\n'
+              '“That is beneath you,” Ruiz said.')
+    u = extract_units(p)[0]
+    assert u.text == 'beneath you' and u.attributed_to == 'Ana Ruiz' and u.attribution_cue == 'role'
+    p2 = Piece('H', 'It’s ‘beneath you,’ Democrat responds.',
+               'Democrat Ana Ruiz and Democrat Lee Park spoke.')         # two names for the role: left as written
+    assert extract_units(p2)[0].attributed_to is None
 
 if __name__ == '__main__':
     for name, fn in list(globals().items()):

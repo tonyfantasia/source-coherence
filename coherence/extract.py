@@ -298,11 +298,19 @@ def extract_units(piece: Piece):
                           context=re.sub(r'\s+', ' ', context).strip(), attribution_basis=basis,
                           credit_level=LEVEL.get(cue, '') if who else ''))
 
-    # headline: 'Name: "quote"' or a quote anywhere in it
+    # headline: 'Name: "quote"' or a quote anywhere in it. A role after the quote ("It's 'beneath you,' Democrat
+    # responds") is resolved below, once the article's own role-name links are known (Nov 10 2026: a saved page does
+    # not repeat the headline in the body, where the pasted text had let the body rule credit it).
+    head_roles = []
     for m in re.finditer(r'[“"‘]([^”"’]{2,}?)[”"’]', piece.headline or ''):
         hm = re.search(NAME + r':\s*$', piece.headline[:m.start()])
         who = _clean_name(hm.group(1)) if hm else None
-        add(m.group(1), who, 'name' if who else None, 'headline', 'full', None, 1)
+        cue = 'name' if who else None
+        if not who:
+            c, w = _cue_after(piece.headline[m.end():])
+            if c == 'role' and w:
+                head_roles.append((len(units), w))
+        add(m.group(1), who, cue, 'headline', 'full', None, 1)
         last_speaker = who or last_speaker
 
     all_paras = _paragraphs(re.sub(r'\[([^\]]*)\]\([^)\s]*\)', r'\1', piece.body or ''))   # link markup is not part of the words
@@ -327,6 +335,16 @@ def extract_units(piece: Piece):
         if not b:
             return who, ''
         return b[2], f'{who} = {b[2]}, from "{b[3]}" (paragraph {b[0] + 1})'
+
+    for i, role in head_roles:
+        if i < len(units):
+            name, basis = link_role('role', role, -1)
+            if name != role:
+                u = units[i]
+                u.attributed_to, u.attribution_cue, u.attribution_basis = name, 'role', basis
+                u.credit_level = LEVEL['role']
+                if u.kind == 'term':
+                    u.kind = 'fragment'                 # credited words are a fragment, however short
 
     quotes = _scan([p if k == 'body' else '' for p, k in zip(paras, keep_idx)])
     items = [('sub', pi) for pi, k in enumerate(keep_idx) if k == 'sub']

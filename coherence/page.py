@@ -13,11 +13,12 @@ page furniture (menus, related-story boxes, captions). A saved page keeps all of
       'section':   the page's own section, '' if not stated
       'structured_metadata': True when the page carries schema.org article data (JSON-LD)
       'corrections': correction or update notices found in the article
+      'captions':  photo and video captions, also in the body as their own lines (marked as captions when shown)
   }
 
 The body is found without site-specific rules: the deepest part of the page that holds most (75%) of the page's
-paragraph text. Inside it, paragraphs, subheadings and list items are kept in order; figures, captions, asides, forms,
-navigation and related-story or newsletter blocks are left out. Nothing is inferred: every field is what the page says.
+paragraph text. Inside it, paragraphs, subheadings, list items and captions are kept in order (captions marked, Nov 10 2026);
+images, photo credits, asides, forms, navigation and related-story or newsletter blocks are left out. Nothing is inferred: every field is what the page says.
 """
 import json
 import re
@@ -25,7 +26,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
-SKIP = {'script', 'style', 'noscript', 'template', 'svg', 'figure', 'figcaption', 'aside', 'nav', 'form', 'button',
+SKIP = {'script', 'style', 'noscript', 'template', 'svg', 'figure', 'aside', 'nav', 'form', 'button',
         'iframe', 'footer', 'header', 'select', 'video', 'audio', 'picture'}
 # Furniture words, matched as whole words inside class and id names (with plural or -ed endings), so a paywall
 # marker such as "subscriber-premium" on the article body is not read as a "subscribe" box (found Nov 10 2026).
@@ -100,6 +101,37 @@ def _is_furniture(n):
     return bool(marks and FURNITURE.search(marks))
 
 
+def _tokens(n):
+    return [t.lower() for t in re.split(r'[\s_\-]+', str(n.attrs.get('class') or '')) if t]
+
+
+def _is_caption(n, container=None):
+    """A caption is read as a marked line (decided Nov 10 2026): a <figcaption>, an element named as a caption, or a
+    video's title inside the article. Photo credits alone ("Robin Buckson/Pool/AP") are not captions."""
+    toks = _tokens(n)
+    if 'credit' in toks or 'credits' in toks:
+        return False
+    if n.tag == 'figcaption' or 'caption' in toks:
+        return True
+    if 'headline' in toks:
+        for a in _ancestors(n):
+            if a is container:
+                break
+            if 'video' in _tokens(a):
+                return True
+    return False
+
+
+def _caption_text(n, base=''):
+    parts = []
+    for k in n.kids:
+        if isinstance(k, str):
+            parts.append(k)
+        elif not ({'credit', 'credits'} & set(_tokens(k))) and k.tag not in ('script', 'style', 'button', 'svg'):
+            parts.append(_caption_text(k, base) if k.tag != 'a' else _with_links(k, base))
+    return ''.join(parts)
+
+
 def _with_links(n, base=''):
     """Text of a block with each link written as [words](url), the form the claim and quote layers read. Links written
     relative to the site ("/news/2026/11/6/...") are completed with the page's own address."""
@@ -148,12 +180,22 @@ def _ancestors(n):
 
 
 def _blocks(container, base=''):
-    """Paragraphs, subheadings and list items inside the body, in reading order, furniture left out."""
+    """Paragraphs, subheadings, list items and captions inside the body, in reading order, furniture left out."""
     out = []
 
     def visit(n):
         for k in n.kids:
-            if isinstance(k, str) or _is_furniture(k):
+            if isinstance(k, str):
+                continue
+            if _is_caption(k, container):
+                t = _squash(_caption_text(k, base))
+                if t:
+                    out.append(('caption', t))
+                continue
+            if k.tag == 'figure':                       # a figure's image is skipped; its caption is read
+                visit(k)
+                continue
+            if _is_furniture(k):
                 continue
             if k.tag in BLOCKS and not any(x.tag in BLOCKS for x in _walk(k) if x is not k and x.tag in ('p', 'li')):
                 t = _squash(_with_links(k, base))
@@ -162,6 +204,23 @@ def _blocks(container, base=''):
             else:
                 visit(k)
     visit(container)
+    return out
+
+
+def _lead_captions(root, container, base=''):
+    """Captions of the lead image, printed between the headline and the body (MLive: "U.S. Senate candidates Democrat
+    Abdul El-Sayed, left, ..."). Read as marked lines, like captions in the body."""
+    h1 = next((n for n in _walk(root) if n.tag == 'h1'), None)
+    if h1 is None or container is None:
+        return []
+    order = {id(n): i for i, n in enumerate(_walk(root))}
+    start, end = order[id(h1)], order[id(container)]
+    out = []
+    for n in _walk(root):
+        if start < order[id(n)] < end and _is_caption(n) and not any(_is_caption(a) for a in _ancestors(n)):
+            t = _squash(_caption_text(n, base))
+            if t:
+                out.append(t)
     return out
 
 
@@ -231,10 +290,15 @@ def read_html(text):
     base = canonical or meta.get('og:url', '')
     container = _body_root(root)
     blocks = [('p', t) for t in _standfirst(root, container)]
+    blocks += [('caption', t) for t in _lead_captions(root, container, base)]
     blocks += _blocks(container, base) if container is not None else []
-    lines, corrections = [], []
+    lines, corrections, captions = [], [], []
     for tag, t in blocks:
-        if CORRECTION.match(t):
+        if tag == 'caption':
+            if t in captions:
+                continue                                 # the same caption repeated (a video title and its overlay)
+            captions.append(t)
+        elif CORRECTION.match(t):
             corrections.append(t)
         lines.append(t)
     authors = _names(ld.get('author')) or _names(meta.get('article:author') or meta.get('author', '').split(','))
@@ -250,6 +314,7 @@ def read_html(text):
         'section': str(ld.get('articleSection') or meta.get('article:section', '')),
         'structured_metadata': bool(ld),
         'corrections': corrections,
+        'captions': captions,
     }
 
 

@@ -33,6 +33,8 @@ piece = Piece(html_path.stem, page['headline'], page['body'], published=page['pu
 print(page['headline'])
 print(f'By {", ".join(page["authors"]) or "(no byline shown)"} | published {page["published"][:10] or "(no date shown)"}'
       f' | {page["url"] or "(no address shown)"}')
+if page['captions']:
+    print(f'Captions are read as marked lines ([caption]).')
 if '--text' in sys.argv:
     out = html_path.with_suffix('.txt')
     out.write_text(to_text(page), encoding='utf-8')
@@ -41,6 +43,10 @@ if '--text' in sys.argv:
 GROUPS = [('identified', 'Credited to a source a reader can find'),
           ('unidentified', 'Credited, but to a source the article does not name or make findable'),
           ('none', 'Claims in the author\u2019s own voice, with no source in the sentence')]
+
+
+def from_caption(text):
+    return any(text.strip() and text.strip() in c for c in page.get('captions', []))
 
 
 def show_claims(rows):
@@ -52,7 +58,7 @@ def show_claims(rows):
             continue
         print(f'\n  {title}:')
         for r in mine:
-            print(f'    "{r["text"]}"')
+            print(f'    "{r["text"]}"' + ('   [caption]' if from_caption(r['text']) else ''))
             who, level = r.get('credited_to'), r.get('credit_level') or ''
             if who and g == 'identified' and not level.startswith('linked'):   # links explain themselves below
                 print(f'        credited to {who}' + (f' (inferred)' if level == 'inferred' else ''))
@@ -69,13 +75,13 @@ def show_quotes(results, units, show_how):
         for u in units:
             who = u.attributed_to or 'no speaker found'
             print(f'  "{u.text}"  ({u.kind}, {who}' + (f', {u.credit_level}' if u.attributed_to and u.credit_level else '')
-                  + ')')
+                  + ')' + ('   [caption]' if from_caption(u.text) else ''))
         if units:
             print('  (Give a source file to check these words against what was said.)')
         return
     for r in results:
         u, al = r['unit'], r['alignment']
-        print(f'  [{r["label"]}]  ({u.position}, credited to {u.attributed_to})')
+        print(f'  [{r["label"]}]  ({u.position}, credited to {u.attributed_to})' + ('   [caption]' if from_caption(u.text) else ''))
         print(f'    As it appeared:  "{u.text}"')
         if al.source_passage:
             print(f'    Source passage:  "{al.source_passage}"')
