@@ -264,7 +264,7 @@
         "met": "The article is dated and every link carries a date in its address, or there are no links",
         "partly_met": "The article is dated; some linked material carries no date; each listed",
         "not_met": "The page shows no publication date",
-        "cant_check": "No date was supplied with the text (pasted text often loses it); save the page to check"
+        "cant_check": "No date was supplied with the text and none could be read from a saved page"
       },
       "status": "now"
     },
@@ -279,12 +279,12 @@
         "correction_notice"
       ],
       "marks": {
-        "met": "The page shows when it was updated or corrected, and what changed",
-        "partly_met": "The page shows an update time but not what changed",
-        "not_met": "No update or correction information is shown",
-        "cant_check": "The pasted text may have lost page notices; save the page as HTML"
+        "met": "The page shows an update or correction notice that says what changed",
+        "partly_met": "The page shows an update notice without saying what changed",
+        "not_met": "No update or correction notice is shown on the page (this does not mean the article was never changed)",
+        "cant_check": "Pasted text; save the page as HTML so notices can be read"
       },
-      "status": "small"
+      "status": "now (saved page)"
     },
     {
       "id": "E1",
@@ -296,11 +296,11 @@
         "byline"
       ],
       "marks": {
-        "met": "A named author or authors",
-        "partly_met": "Only an outlet or desk is named",
-        "not_met": "No author shown"
+        "met": "The page names its author or authors",
+        "not_met": "The page names no author",
+        "cant_check": "Pasted text; save the page as HTML so the byline can be read"
       },
-      "status": "small"
+      "status": "now (saved page)"
     },
     {
       "id": "E2",
@@ -313,12 +313,12 @@
         "published_date"
       ],
       "marks": {
-        "met": "A stable address and a publication date",
-        "partly_met": "One of the two",
-        "not_met": "Neither",
-        "cant_check": "Pasted text without the page"
+        "met": "The page states its own address and a publication date",
+        "partly_met": "The page states one of the two",
+        "not_met": "The page states neither",
+        "cant_check": "Pasted text; save the page as HTML"
       },
-      "status": "planned"
+      "status": "now (saved page)"
     },
     {
       "id": "E3",
@@ -347,11 +347,11 @@
         "structured_metadata"
       ],
       "marks": {
-        "met": "Article metadata present (for example schema.org NewsArticle)",
-        "not_met": "None present",
-        "cant_check": "Pasted text without the page"
+        "met": "The page carries structured article data (schema.org) others can reuse",
+        "not_met": "No structured article data found on the page",
+        "cant_check": "Pasted text; save the page as HTML"
       },
-      "status": "planned"
+      "status": "now (saved page)"
     },
     {
       "id": "E5",

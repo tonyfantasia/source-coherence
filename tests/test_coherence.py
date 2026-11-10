@@ -500,8 +500,10 @@ def test_checklist_without_a_source_and_items_not_yet_observed():
     assert m['A3'] == m['A4'] == m['B1'] == m['C1'] == 'cant_check'
     assert m['A1'] == 'partly_met'               # "officials said" names no findable source
     for it in p['items']:
-        if it['id'] in ('A2', 'B3', 'C2', 'C3', 'C4', 'D2', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6'):
+        if it['id'] in ('A2', 'B3', 'C2', 'C3', 'C4', 'E3', 'E5', 'E6'):
             assert it['mark'] == 'cant_check' and it['why'] == checklist.NOT_YET
+        if it['id'] in ('D2', 'E1', 'E2', 'E4'):                       # pasted text: these need the saved page
+            assert it['mark'] == 'cant_check' and it['why'] == checklist.NEEDS_PAGE
     assert len(p['items']) == 20 and len(p['always_cant_check']) == 3
 
 
@@ -560,6 +562,74 @@ def test_related_story_list_items_are_page_furniture_not_quotes():
     us = extract_units(Piece('R', '', body))
     assert [u.text for u in us] == ['The attacks will go on']
     assert us[0].attributed_to == 'Petrenko'
+
+
+# ---------- saved pages (Nov 10 2026): built on a synthetic page, never on the held-out articles
+from coherence.page import read_html
+
+PAGE = """<html><head><title>Council vote | Example News</title>
+<link rel="canonical" href="https://news.example.org/2026/03/15/council-vote">
+<meta property="og:title" content="Council vote">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle",
+ "headline":"Council approves transit plan after long debate","datePublished":"2026-03-15T10:00:00Z",
+ "author":[{"@type":"Person","name":"Dana Ruiz | druiz@example.org"}]}</script></head>
+<body><nav><p>Home News Sport Weather and a long menu line that should never be read as article text at all</p></nav>
+<header><h1>Council approves transit plan after long debate</h1>
+<p class="subhead">The plan passed 5-2, with a condition that state money arrives first, officials said.</p></header>
+<main><div class="article-body">
+<p>The county council approved the transit plan on Thursday, according to the <a href="/2026/03/14/minutes">meeting minutes</a>.</p>
+<figure><img src="x.jpg"><figcaption>Commissioner Ray Brooks speaks during the session. (Photo: Example)</figcaption></figure>
+<section class="more-on"><h2>Recommended Stories</h2><ul><li><span class="screen-reader-text">list 1 of 2</span>
+<a href="/other">Claims of a 'secret deal' went viral</a></li></ul></section>
+<h2>What comes next</h2>
+<p>“We will expand service next year, but only if the state grant is approved,” Alvarez said after the vote.</p>
+<p>Correction: An earlier version of this story gave the wrong date for the vote.</p>
+</div></main><footer><p>Copyright Example News, all rights reserved, and a long footer paragraph to ignore.</p></footer></body></html>"""
+
+
+def test_saved_page_reads_body_links_byline_dates_and_leaves_furniture_out():
+    p = read_html(PAGE)
+    assert p['headline'] == 'Council approves transit plan after long debate'
+    assert p['url'] == 'https://news.example.org/2026/03/15/council-vote'
+    assert p['published'].startswith('2026-03-15') and p['authors'] == ['Dana Ruiz'] and p['type'] == 'NewsArticle'
+    lines = p['body'].splitlines()
+    assert lines[0].startswith('The plan passed 5-2')                     # the standfirst, the author's own text
+    assert '[meeting minutes](https://news.example.org/2026/03/14/minutes)' in lines[1]   # relative link completed
+    assert 'What comes next' in lines
+    body = p['body']
+    for gone in ('menu line', 'Photo: Example', 'Recommended', 'list 1 of 2', 'secret deal', 'Copyright'):
+        assert gone not in body, gone
+    assert p['corrections'] == ['Correction: An earlier version of this story gave the wrong date for the vote.']
+    us = extract_units(Piece('P', p['headline'], body))
+    assert [(u.text[:20], u.attributed_to) for u in us] == [('We will expand servi', 'Alvarez')]
+
+
+def test_checklist_reads_page_items_and_asks_for_a_saved_page_when_pasted():
+    p = read_html(PAGE)
+    piece = Piece('P', p['headline'], p['body'])
+    m = _marks(checklist.evaluate(None, sort_article(p['body']), units=extract_units(piece), page=p))
+    assert m['E1'] == m['E2'] == m['E4'] == m['D2'] == 'met' and m['D1'] == 'met'
+    pasted = checklist.evaluate(None, sort_article(p['body']), units=[])
+    e1 = next(it for it in pasted['items'] if it['id'] == 'E1')
+    assert e1['mark'] == 'cant_check' and e1['why'] == checklist.NEEDS_PAGE
+    upd = dict(p, corrections=['This story has been updated with additional details.'])
+    assert _marks(checklist.evaluate(None, [], units=[], page=upd))['D2'] == 'partly_met'
+    assert _marks(checklist.evaluate(None, [], units=[], page=dict(p, corrections=[])))['D2'] == 'not_met'
+
+
+def test_saved_page_paywall_class_is_not_furniture_and_bios_are_not_a_standfirst():
+    page = """<html><head><script type="application/ld+json">{"@type":"Article","headline":"Board rejects system",
+    "author":{"name":"Sam Ortiz"}}</script></head><body>
+    <div class="post-top"><h1>Board rejects system</h1>
+    <div class="writer-box"><p>Sam Ortiz is a senior reporter who covers state politics and energy policy for the paper.</p></div></div>
+    <div class="asset-body has-fixed-share"><div id="article-body" class="asset-content subscriber-premium">
+    <p>The state board rejected the voting system in January, citing its own examiners' reports in full.</p>
+    <p>“The system did not meet the standard,” the board's lawyer, Lee Park, said in a statement.</p>
+    </div></div></body></html>"""
+    p = read_html(page)
+    lines = p['body'].splitlines()
+    assert lines[0].startswith('The state board rejected') and len(lines) == 2
+    assert 'senior reporter' not in p['body']
 
 if __name__ == '__main__':
     for name, fn in list(globals().items()):

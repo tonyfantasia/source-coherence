@@ -138,10 +138,53 @@ def d1(claims, published, **_):
     return 'met', []
 
 
-CHECKS = {'A1': a1, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'B2': b2, 'C1': c1, 'D1': d1}
+def _page_ev(text):
+    return [{'kind': 'page', 'text': text, 'notes': []}]
 
 
-def evaluate(quote_results=None, claim_rows=None, published='', spec=None, units=None):
+def d2(page, **_):
+    """Update and correction notices the saved page shows in the article."""
+    if page is None:
+        return 'cant_check', []
+    notes = page.get('corrections') or []
+    if not notes:
+        return 'not_met', []
+    said = [n for n in notes if not re.match(r'^(?:this (?:story|article) (?:has been|was) updated\b[^.]*\.?\s*$)', n, re.I)
+            or re.search(r'\bwith (?!additional details)', n, re.I)]
+    return ('met' if said else 'partly_met'), [e for n in notes for e in _page_ev(n)]
+
+
+def e1(page, **_):
+    if page is None:
+        return 'cant_check', []
+    if page.get('authors'):
+        return 'met', _page_ev('Byline: ' + ', '.join(page['authors']))
+    return 'not_met', []
+
+
+def e2(page, **_):
+    if page is None:
+        return 'cant_check', []
+    have = [x for x in (page.get('url'), page.get('published')) if x]
+    ev = _page_ev(f'Address: {page.get("url") or "(none shown)"}; published: {page.get("published") or "(no date shown)"}')
+    return ('met' if len(have) == 2 else 'partly_met' if have else 'not_met'), ev
+
+
+def e4(page, **_):
+    if page is None:
+        return 'cant_check', []
+    if page.get('structured_metadata'):
+        return 'met', _page_ev(f'Structured article data present (schema.org {page.get("type") or "Article"})')
+    return 'not_met', []
+
+
+CHECKS = {'A1': a1, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'B2': b2, 'C1': c1, 'D1': d1,
+          'D2': d2, 'E1': e1, 'E2': e2, 'E4': e4}
+PAGE_ITEMS = {'D2', 'E1', 'E2', 'E4'}
+NEEDS_PAGE = 'Not shown in pasted text; save the page as HTML so the tool can read it.'
+
+
+def evaluate(quote_results=None, claim_rows=None, published='', spec=None, units=None, page=None):
     """Mark every checklist item for one document.
 
     quote_results: output of coherence.pipeline.analyze (None when no source was supplied)
@@ -149,11 +192,14 @@ def evaluate(quote_results=None, claim_rows=None, published='', spec=None, units
     published:     the article's date (YYYY-MM-DD), '' if not known
     units:         quotes from coherence.extract.extract_units, when no source was supplied (otherwise taken from
                    quote_results)
+    page:          what coherence.page.read_html found on a saved page (byline, dates, address, structured data,
+                   correction notices); None for pasted text
     Returns the items in checklist order, plus the always-shown list of what the tool cannot check.
     """
     spec = spec or load_spec()
     kw = {'results': quote_results or [], 'source_supplied': quote_results is not None,
-          'claims': claim_rows or [], 'published': published,
+          'claims': claim_rows or [], 'published': published or ((page or {}).get('published') or '')[:10],
+          'page': page,
           'units': units if units is not None else [r['unit'] for r in quote_results or []]}
     items = []
     for it in spec['items']:
@@ -163,6 +209,8 @@ def evaluate(quote_results=None, claim_rows=None, published='', spec=None, units
         else:
             mark, evidence = fn(**kw)
             why = it['marks'].get(mark, '')
+            if mark == 'cant_check' and it['id'] in PAGE_ITEMS:
+                why = NEEDS_PAGE
         items.append({'id': it['id'], 'section': it['section'], 'standard': it['standard'], 'source': it['source'],
                       'mark': mark, 'mark_text': MARK_TEXT[mark], 'why': why, 'note': it.get('note', ''),
                       'evidence': evidence})

@@ -10,6 +10,7 @@ python evaluate.py              # score the pipeline against it; writes results/
 python tests/test_coherence.py  # unit tests
 python demo.py                  # what a reader sees for a sample article, with the reader checklist
 python demo.py --how            # the same, with how each quote was matched (a word count)
+python check_page.py page.html [source.json] [--how] [--text]   # a saved web page: claims, quotes, checklist
 ```
 
 ## What is here
@@ -21,6 +22,7 @@ python demo.py --how            # the same, with how each quote was matched (a w
 | Baseline pipeline | `coherence/pipeline.py` | The four layers: extract quotes and attribution, align to the source, classify differences, write observations and reader questions |
 | Test set | `make_cases.py`, `data/` | A fictional county budget transcript, and news items quoting it with one known edit each |
 | Meaning comparison | `coherence/meaning.py` | Optional NLI model for quotes the rules could not settle; its confidence figures appear only under "How this was matched" |
+| Saved pages | `coherence/page.py`, `check_page.py` | Reads a saved page (HTML): article text with links, byline, dates, address, structured data, correction notices |
 | Reader checklist | `coherence/checklist.py`, `docs/reader_checklist.json` | Marks 20 published standards for public information (met, partly met, not met, can't check, doesn't apply) with the passages behind each; no scores |
 | Evaluation | `evaluate.py` | Status accuracy, material-change recall, false-flag rate, share deferred, neutrality violations |
 
@@ -240,9 +242,19 @@ Results: development unchanged (Al Jazeera 31 of 31, NPR 23 of 23; quotes unchan
 
 Sources of the standards: SPJ Code of Ethics (2014), IPSO Editors' Code Clause 1, Wang & Strong (1996), the FAIR principles (Wilkinson et al., 2016), the OMB Information Quality Guidelines (2002) as a reference model, and the Trust Project indicators. Factual and contextual differences are kept apart, following the accuracy-research split between objective and subjective error (Charnley, 1936; Berry, 1967): wording, negation and figures are factual (B1, B2); dropped conditions, scope limits and truncated contrasts are contextual (C1); who said it is attribution (A4).
 
-Marked now from what the engine observes: A1 sources identified (claims and quotes), A3 original sources used, A4 words credited to the speaker, A5 access to source material (links), B1 quoted words match, B2 figures match, C1 context kept, D1 dated. The other twelve show as "can't check: the tool does not check this yet", so the reader always sees the full list.
+Marked now from what the engine observes: A1 sources identified (claims and quotes), A3 original sources used, A4 words credited to the speaker, A5 access to source material (links), B1 quoted words match, B2 figures match, C1 context kept, D1 dated; and from a saved page, D2, E1, E2 and E4 (see Saved pages). The other eight show as "can't check: the tool does not check this yet", so the reader always sees the full list.
 
 Two rules found while building it: (1) standards are cited by name and section in neutral words; code wording that names a verdict or motive ("never deliberately distort", "misleading", "inaccurate") is not shown beside a mark, because next to "partly met" it would suggest intent (the neutrality check caught this); (2) a quote with no speaker the tool could find counts as a gap under A1 and says so ("the tool found no speaker named for these words"), so a tool miss is never presented as the article's.
+
+## Saved pages (Nov 10, 2026)
+
+`coherence/page.py` reads a page saved as HTML, standard library only. Pasted text loses the body links, byline, dates and the page's own structured description, and picks up page furniture; a saved page keeps all of it. The body is found without site-specific rules: the deepest part of the page holding 75% of its paragraph text. Inside it, paragraphs, subheadings and list items are kept in order, with links as `[words](url)` (site-relative links completed with the page's address). Figures, captions, asides, navigation and related-story, newsletter, share and author boxes are left out. The standfirst is read when it sits in the same `<header>` as the headline. Byline, dates, address and type come from the page's schema.org data, then its meta tags. Nothing is inferred.
+
+The checklist now marks four more items from a saved page: D2 update and correction notices (CNN: "This story has been updated with additional details." is partly met, since it does not say what changed), E1 author, E2 address and date, E4 structured data. For pasted text these say "save the page as HTML".
+
+**Development pages** (Al Jazeera, BBC, CNN, Connecticut Centinal, MLive; built on these and on synthetic pages): claims equal to the pasted text, and Al Jazeera's two caption sentences ("epa13358100 A handout still image...") are no longer logged as claims. Quotes equal except where a label depends on a caption: CNN Q33, the video title "'It's quite beneath you': El-Sayed response...", is not article text under the reader and is not found; MLive Q01 ("beneath you", headline) loses its credit, which came from a photo caption ("Democrat Abdul El-Sayed, left"), and is left blank. MLive's saved page holds the full article, where the paste was cut by the paywall: 33 quotes the labels do not cover, to be labeled.
+
+**Held-out pages, first run (official):** CBS identical to the pasted text (quotes 5 of 5 right speaker; claims 11 of 15). PBS quotes 19 of 20 found ("Ask Me Anything", a promo, not read), 16 of 19 right speaker, the misses blanks; claims 18 of 32 right group against 9 of 32 on the laptop's pasted text, because the links are kept. The Texan: **nothing read**. Two gaps, fixed on a synthetic page and re-measured, so **not clean**: the article body's paywall class "subscriber-premium" was read as a "subscribe" box, and its wrapper's modifier class "has-fixed-share" as a share bar. Furniture words now match whole words only, and modifier names (has-, with-, no-, is-) are ignored; author boxes are furniture, and a standfirst is read only from a `<header>`. Re-measured: The Texan quotes 4 of 4 found, 3 of 4 right speaker (as pasted); claims 13 of 22 right group, against 20 of 22 pasted, because the saved page carries **15 body links where the reviewed paste restored 8**: T08, T09 and T13 to T18 now take a link under the linked-citation rule, and T20's first link is a post on X rather than the court filing. These are label questions for the reviewer, not code changes. Development scores unchanged by the fixes.
 
 ## Sampling real articles
 
