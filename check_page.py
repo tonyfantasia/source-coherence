@@ -1,4 +1,4 @@
-"""Check a saved web page (File > Save as, HTML): claims, quotes and the reader checklist.
+r"""Check a saved web page (File > Save as, HTML): claims, quotes and the reader checklist.
 
 Usage:  python check_page.py page.html                 (claims and checklist; quote items need a source)
         python check_page.py "data\real\sources\Murphy*"  (a wildcard picks the one saved page that matches;
