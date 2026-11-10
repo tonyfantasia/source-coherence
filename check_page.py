@@ -1,6 +1,8 @@
 """Check a saved web page (File > Save as, HTML): claims, quotes and the reader checklist.
 
 Usage:  python check_page.py page.html                 (claims and checklist; quote items need a source)
+        python check_page.py "data\real\sources\Murphy*"  (a wildcard picks the one saved page that matches;
+                                                       use it when the name has curly quotes)
         python check_page.py page.html source.json     (also checks the quotes against a source transcript)
         add --how to show how each quote was matched (a word count, shown only on request)
         add --text to write the article as plain text next to the page (headline on line 1), for labeling
@@ -25,7 +27,17 @@ html_path = Path(args[0])
 if args[0].lower().startswith(('http://', 'https://')) or '://' in args[0]:
     sys.exit('check_page.py reads a page saved on this computer, not a web address. In the browser, open the article, '
              'choose Save as (Ctrl+S), "Webpage, HTML only", then run:\n  python check_page.py "path\\to\\saved page.html"')
+if not html_path.is_file() and any(c in args[0] for c in '*?'):
+    found = sorted(p for p in html_path.parent.glob(html_path.name) if p.suffix.lower() in ('.html', '.htm')
+                   and not p.name.endswith('.reader.html'))
+    if len(found) == 1:
+        html_path = found[0]
+    elif found:
+        sys.exit('More than one saved page matches; make the name more specific:\n' + '\n'.join(f'  {p.name}' for p in found))
 if not html_path.is_file():
+    if not any(c in args[0] for c in '*?'):
+        print('Tip: names with curly quotes (\u201c \u201d \u2019) end the path early in PowerShell. Use a wildcard instead, '
+              'for example:\n  python check_page.py "data\\real\\sources\\Murphy*" --view\n')
     sys.exit(f'No saved page at "{html_path}". Give the path to a saved .html file, in quotes if the name has spaces, '
              f'for example:\n  python check_page.py "data\\real\\sources\\<saved page>.html"')
 page = read_html(html_path.read_text(encoding='utf-8', errors='replace'))
