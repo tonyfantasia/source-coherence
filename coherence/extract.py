@@ -210,6 +210,11 @@ def _known_speakers(paras):
     return known
 
 
+# "X, he said, is ...": a reporting aside after a name marks that name as what is talked about, and the pronoun as the
+# speaker (found Nov 10 2026 on MLive's full page: "And The Muslim Brotherhood, he said, is 'not accepted ...'").
+TOPIC_ASIDE = re.compile(r',\s*(?:he|she|they)\s+' + ADV + SPEECH + r'\s*,')
+
+
 def _last_subject(text, known, any_opening_name=False):
     """The last known speaker who is the subject of a clause in `text` (position, not meaning): first in a sentence,
     followed by a speech verb, opening a clause after a comma, or credited with "according to NAME".
@@ -221,13 +226,15 @@ def _last_subject(text, known, any_opening_name=False):
             for m in re.finditer(r'(?<![\w\-])' + re.escape(sur) + r'(?![\w\-’\'])', sent):
                 pre = re.sub(r"(?:[A-Z][\w\-’'.]*\s+)*$", '', sent[:m.start()])
                 post = sent[m.end():]
+                if TOPIC_ASIDE.match(post):
+                    continue                           # "The Muslim Brotherhood, he said, is ...": the topic, not the speaker
                 if (not pre.strip() or re.match(r'\s+' + ADV + SPEECH + r'\b', post)
                         or re.search(r'\baccording to\s*$', pre)        # the source a sentence credits (reviewed Nov 9)
                         or (pre.rstrip().endswith(',') and re.match(r'\s+[a-z]', post))):
                     hits.append((m.start(), full))
         if any_opening_name:                       # within the quote's own paragraph: a sentence's opening name
-            m = re.match(NAME + r'(?=,|\s+[a-z])', sent)
-            if m and _named(m.group(1))[0] == 'name':
+            m = re.match(r'(?:(?:And|But|So|Yet|Or)\s+)?' + NAME + r'(?=,|\s+[a-z])', sent)
+            if m and _named(m.group(1))[0] == 'name' and not TOPIC_ASIDE.match(sent[m.end():]):
                 hits.append((0, _named(m.group(1))[1]))
         if hits:
             last = max(hits)[1]
@@ -394,7 +401,13 @@ def extract_units(piece: Piece):
         or the three before it. With no such subject the speaker is left undetermined (None): a wrong name is worse
         than none."""
         for j, upto in [(pi, max(s0 - 1, 0))] + [(j, None) for j in range(pi - 1, max(pi - 4, -1), -1)]:
-            who = _last_subject(reporter_text(j, upto), known, any_opening_name=(j == pi))
+            text = reporter_text(j, upto)
+            if j == pi:
+                # "And The Muslim Brotherhood, he said, is ...": a name directly before a parenthetical "he said" is the
+                # subject of the words reported, not the speaker; only the sentences before it can supply "he"
+                # (MLive, found Nov 10 2026)
+                text = re.sub(r"[^.!?]*,\s*(?:he|she|they)\s+" + ADV + SPEECH + r"\b,[^.!?]*$", '', text, flags=re.I)
+            who = _last_subject(text, known, any_opening_name=(j == pi))
             if who and pron and genders.get(who.split()[-1], pron) != pron:
                 return None                            # the article calls this person by the other pronoun: blank, not a guess
             if who:

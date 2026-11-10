@@ -671,6 +671,29 @@ def test_headline_quote_takes_a_role_the_article_links_to_one_name():
                'Democrat Ana Ruiz and Democrat Lee Park spoke.')         # two names for the role: left as written
     assert extract_units(p2)[0].attributed_to is None
 
+
+def test_topic_aside_is_not_the_speaker_and_a_relative_clause_pronoun_takes_its_sentence_subject():
+    body = ('“Nobody should practice it,” Rogers said.\n'
+            'And The Muslim Brotherhood, he said, is “not accepted in the community.”')
+    us = extract_units(Piece('T', '', body))
+    assert [(u.text[:12], u.attributed_to) for u in us] == [('Nobody shoul', 'Rogers'), ('not accepted', 'Rogers')]
+    body = ('“We are winning,” Rogers said.\n\n'
+            'Rogers made a point of talking about voters who he said were supporting him instead.')
+    r = next(x for x in sort_article(body) if x['text'].startswith('Rogers made'))
+    assert r['group'] == 'identified' and r['credited_to'] == 'Rogers' and 'subject of this sentence' in r['basis']
+
+
+def test_parenthetical_he_said_and_embedded_who_he_said():
+    body = ('Rogers insisted after the debate that he opposed it.\n'
+            '“Nobody should practice it,” he said.\n'
+            'And The Muslim Brotherhood, he said, is “not accepted in the community.”')
+    us = extract_units(Piece('M', '', body))
+    assert [u.attributed_to for u in us] == ['Rogers', 'Rogers']   # never "The Muslim Brotherhood"
+    r = sort_article('Rogers spoke to reporters after the debate.\n\n'
+                     'Rogers talked about voters who might have backed Democrats who he said were supporting him now.')[-1]
+    assert 'supported' not in r['credited_to'] and 'backed' not in r['credited_to']
+    assert r['credited_to'] in ('Rogers', 'he')
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

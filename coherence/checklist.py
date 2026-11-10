@@ -122,7 +122,9 @@ def a5(claims, **_):
         groups.setdefault(k, []).append(r)
     groups = {names[k]: v for k, v in groups.items()}
     label = lambda who: (f'Credited to a source the article does not name {who[len("not named "):]}'
-                         if who.startswith('not named') else f'Credited to {who}')
+                         if who.startswith('not named') else
+                         f'Credited to "{who}", which the article does not link to anyone'
+                         if who.lower() in ('he', 'she', 'they', 'it', 'we', 'i') else f'Credited to {who}')
     ev = [{'kind': 'group', 'text': f'{label(who)}, with no link to source material',
            'notes': [], 'items': [x['text'] for x in rows]} for who, rows in groups.items()]
     return _mark(len(credited) - len(gaps), len(credited)), ev

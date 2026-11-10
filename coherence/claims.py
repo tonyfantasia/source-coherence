@@ -117,6 +117,11 @@ def _proper(np):
 
 def _subject_before(text_before):
     """The noun phrase just before a reporting verb: the last comma segment, skipping a relative clause ('X, who ..., said')."""
+    m = re.search(r'\b(?:who|whom|that|which)\s+(he|she|they)\s*$', text_before, re.I)
+    if m:
+        # "voters who ... who he said were supporting him": the speaker is the pronoun in the embedded clause, resolved
+        # by position like any other "he said" (MLive, found Nov 10 2026)
+        return m.group(1).lower()
     segs = [x.strip() for x in re.split(r'[,–—;:]', text_before)]
     while segs and (not segs[-1] or re.match(r'^(?:who|which|whose|whom)\b', segs[-1], re.I)):
         segs.pop()
@@ -133,6 +138,8 @@ def _subject_before(text_before):
     if not np or re.match(r'^(?:what|who|which|how|why|where)\b', np, re.I):
         return ''
     words = np.split()
+    if words and words[-1].lower() in PRONOUN | PERSONAL:
+        return words[-1]                            # "voters who ... who he said": the pronoun is the one credited
     return ' '.join(words[-9:])
 
 
@@ -470,7 +477,13 @@ def _resolve_personal(rows, speakers=()):
         pm = re.match(r'(she|he)\b', r['credited_to'].strip(), re.I)
         pron = pm.group(1).lower() if pm else None
         who = None
+        pos = re.search(r'\b' + (pron or 'he') + r'\b', r['text'], re.I)
+        own = [n for n in r['names'] if n.split()[-1] in known and pos and 0 <= r['text'].find(n.split()[-1]) < pos.start()]
+        if own:                                    # "Rogers made a point of ... voters who he said ...": the
+            who, src = own[0], r['text']           # sentence's own subject, named before the pronoun (Nov 10 2026)
         for j in range(i - 1, -1, -1):
+            if who:
+                break
             if r['paragraph'] - rows[j]['paragraph'] > 1:
                 break
             hits = [n for n in rows[j]['names'] if n.split()[-1] in known]
@@ -483,8 +496,9 @@ def _resolve_personal(rows, speakers=()):
                            f'article, so no one is credited')
             continue
         if who:
+            where = 'the subject of this sentence' if src is r['text'] else f'the subject of an earlier sentence: "{src[:80]}"'
             r.update(group='identified', credited_to=who, credit_level='inferred',
-                     basis=f'"{r["credited_to"]}" taken as {who}, the subject of an earlier sentence: "{src[:80]}"')
+                     basis=f'"{r["credited_to"]}" taken as {who}, {where}')
         else:
             r.update(group='unidentified', credit_level='attributed', basis=f'"{r["credited_to"]}": no one it can be linked to')
 
