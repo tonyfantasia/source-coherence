@@ -266,7 +266,7 @@ def _names(author):
     names = []
     for a in author:
         name = a.get('name', '') if isinstance(a, dict) else str(a)
-        name = _squash(name.split('|')[0])                 # "Matthew Miller | mmiller@mlive.com": the name only
+        name = _squash(name.split('|')[0])                 # "Jane Doe | jdoe@example.com": the name only
         if name and name not in names:
             names.append(name)
     return names
